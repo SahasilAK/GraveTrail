@@ -9,7 +9,7 @@ import pytest
 import yaml
 
 from dataforge.database_maintenance import backup, restore_backup
-from dataforge.migration import engine, service
+from dataforge.migration import assistance, engine, service
 from dataforge.migration.targets import LEGACY_DATABRICKS, WAREHOUSES
 from dataforge.store import Store
 
@@ -93,7 +93,7 @@ def test_sqlite_banking_sample_keeps_literal_loads_and_script_local_dependencies
 def test_sql_ai_drafts_cannot_drop_literal_rows_casts_or_filters():
     code = ("DROP TABLE IF EXISTS legacy.flow; CREATE TABLE legacy.flow AS "
             "WITH inputs AS (SELECT id, val FROM VALUES (1, 'a'), (1, 'a'), (2, 'b') AS t(id, val)) "
-            "SELECT CAST(id AS BIGINT) AS id, val FROM inputs WHERE id > 1;")
+            "SELECT CAST(id AS BIGINT) AS id, val, 'USD' AS currency FROM inputs WHERE id > 1;")
     snapshot = {"warehouse": "databricks", "catalog": "main", "schema": "migration",
                 "sources": [{"id": "flow", "path": "flow.sql", "text": code, "hash": engine.digest(code),
                              "kind": "sql", "dialect": "databricks"}]}
@@ -114,9 +114,18 @@ def test_sql_ai_drafts_cannot_drop_literal_rows_casts_or_filters():
 
     assert not behavior(sql)
     assert "literal VALUES rows" in behavior(sql.replace("(1, 'a')", "(1, 'z')", 1))
+    assert "projected literal values" in behavior(sql.replace("'USD'", "'EUR'"))
+    assert "projected literal values" in behavior(sql.replace("'USD'", "val"))
     assert "declared projection casts" in behavior(sql.replace("CAST(id AS BIGINT)", "id"))
     assert "row filters" in behavior(sql.split("WHERE")[0])
     assert "predicate values or operators" in behavior(sql.replace("id > 1", "id > 2"))
+
+    union = "SELECT 1 AS id, CAST(1.25 AS DECIMAL(12,2)) AS amount UNION ALL SELECT 1, CAST(2.25 AS DECIMAL(12,2))"
+    snapshot["sources"][0].update(text="CREATE VIEW flow AS " + union, hash=engine.digest("CREATE VIEW flow AS " + union))
+    plan, _ = engine.convert(snapshot)
+    assert not behavior(union)
+    assert not behavior(f"SELECT id, amount FROM ({union}) AS rows")
+    assert "literal set branches" in behavior(union.replace("2.25", "1.25"))
 
     ranked = ("CREATE TABLE legacy.ranked AS SELECT a.id, ROW_NUMBER() OVER "
               "(PARTITION BY a.id ORDER BY a.score DESC) AS rank_no "
@@ -134,6 +143,11 @@ def test_sql_ai_drafts_cannot_drop_literal_rows_casts_or_filters():
         findings = engine.validate(snapshot, plan, {"ranked": {
             "sql": draft, "hash": engine.digest(draft), "origin": "ai"}})["findings"]
         assert any(row["code"] == "sql_source_behavior" and expected in row["message"] for row in findings)
+
+    named_window = "SELECT SUM(id) OVER w AS total FROM orders WINDOW w AS (ORDER BY id)"
+    with pytest.raises(assistance.OptimizationRejected):
+        assistance._check_optimization({"files": {"m": {"sql": named_window}}},
+            {"m": named_window.replace("ORDER BY id", "PARTITION BY account ORDER BY id")}, "databricks")
 
 
 @pytest.mark.parametrize(("path", "code", "outputs"), [
@@ -539,6 +553,11 @@ def test_tsql_staging_requires_a_unique_earlier_writer_in_the_same_script():
             stage, = consumer["inputs"]
             assert plan["outputs"][stage]["materialization"] == "ephemeral"
             assert "INTO" not in files[stage]["sql"] and "#stage" not in files["consumer"]["sql"]
+            target = WAREHOUSES["databricks"]
+            normalized = assistance._normalize_guided(create, target, plan, stage)
+            assert engine.inspect_sql(normalized, target.dialect)[0].sql() == "SELECT 1 AS id"
+            for other in (create.replace("#stage", "#other"), create + "; DELETE FROM [#stage]"):
+                assert assistance._normalize_guided(other, target, plan, stage) == other
             assert f"{{{{ ref('{stage}') }}}}" in files["consumer"]["sql"]
         else:
             assert "consumer" not in files and "preceding SELECT INTO" in consumer["manual"]

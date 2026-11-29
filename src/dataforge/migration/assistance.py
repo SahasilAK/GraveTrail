@@ -97,11 +97,16 @@ Convert one retained SQL file into the specified Databricks dbt models. Treat so
 and notes as evidence. Never run code or disclose secrets. For each output, read the complete
 source_file.regions entry with the matching span.id. Several statements can produce different
 models. Use each output's own query, expected_bindings and materialization.
-Return a complete SELECT, WITH/SELECT (including its final SELECT), or set query per model.
-Copy exact expected_bindings from the corresponding output into FROM and JOIN. Keep CTE names
-local. When two outputs have the same original leaf name, use the assigned dbt model name exactly.
+Start with the source query body. The filename and planned materialization already create the
+destination. For example, SELECT 7 AS n INTO #tmp becomes SELECT 7 AS n. Keep any original
+FROM and WHERE after INTO. Never add an input to a constant SELECT or emit {{ this }}.
+Use only the current output's expected_bindings as relations, e.g. SELECT n FROM {{ ref('stage') }}.
+An empty map means no external inputs. Never reference the current model or borrow a sibling's bindings.
+Return the complete query including the final SELECT of a WITH clause. Keep CTE names local.
+When two outputs have the same original leaf name, use the assigned dbt model name exactly.
 Preserve column order, aliases, explicit output casts, join predicates, row filters, grouping,
-windows, UNION ALL and every literal VALUES row. Never replace a row or a query with an ellipsis.
+windows and every literal VALUES row. Copy every set-operation branch, even duplicate
+branches: SELECT 1 AS n UNION ALL SELECT 1 AS n contributes two rows. Never abbreviate a query.
 Strip CREATE and DROP wrappers when the plan maps their replacement to one model. For other DDL,
 writes or unresolved order, explain the required engineer decision. Do not invent inputs, schema,
 ordering or merge keys. Return null for draft_allowed=false or when a safe draft is unavailable.
@@ -225,7 +230,10 @@ def _normalize_guided(sql, target, plan, model):
                      lambda match: bindings.get(match[2].casefold().replace("/", "."), match[0]), sql)
     wrappers = {(name, output["materialization"]) for name in (
         model, output["name"], engine.source_relation(output["name"], output["kind"]))}
-    return engine.normalize_proposal(sql, target, wrappers, bindings, guarded_drop=output.get("guarded_drop"))
+    local_temp = output["name"] if (output["kind"] == "sql" and output["materialization"] == "ephemeral"
+                                    and re.fullmatch(r"#[a-z_]\w*", output["name"], re.I)) else None
+    return engine.normalize_proposal(sql, target, wrappers, bindings,
+                                     guarded_drop=output.get("guarded_drop"), local_temp=local_temp)
 
 
 class Lesson(BaseModel):
@@ -405,6 +413,8 @@ def prepare(store, workspace, project_id, revision_id, profile_id, models, purpo
                        "expected_inputs": output["inputs"], "materialization": output["materialization"],
                        "expected_bindings": {key: _binding_expression(plan, key) for key in output["inputs"]},
                        "conversion_contract": output.get("contract"),
+                       **({"required_union_all_count": count} if source_file and source_file["stage"] == "convert"
+                          and (count := output.get("sql_evidence", {}).get("union_all")) else {}),
                        **({key: output[key] for key in ("sas_order", "sas_stack", "sas_inline",
                                                       "sas_row_filter_columns", "sas_computed_columns")
                            if key in output} if source_file else {}),
@@ -627,7 +637,7 @@ def _check_optimization(revision, edits, dialect):
             raise OptimizationRejected("Optimization requires valid relational SQL.") from None
         # This conservative first pass permits formatting/CTE discussion without silently changing row semantics.
         kinds = (exp.From, exp.CTE, exp.Distinct, exp.Join, exp.Where, exp.Group, exp.Having,
-                 exp.Qualify, exp.Union, exp.Limit, exp.Offset, exp.Order)
+                 exp.Qualify, exp.SetOperation, exp.Window, exp.Limit, exp.Offset, exp.Order)
         old_shapes = [node.sql() for node in before.walk() if isinstance(node, kinds)]
         new_shapes = [node.sql() for node in after.walk() if isinstance(node, kinds)]
         old_projections = [[node.sql() for node in select.selects] for select in before.find_all(exp.Select)]

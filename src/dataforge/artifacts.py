@@ -2,6 +2,7 @@
 import base64
 import hashlib
 import json
+import os
 import re
 import uuid
 from pathlib import Path
@@ -38,6 +39,8 @@ FORMATS = {'graph': {'html', 'json', 'svg', 'png'}, 'paths': {'csv', 'json', 'xl
 SOURCE_KINDS = {'graph', 'paths', 'source-bundle', 'original-source', 'code-search', 'columns', 'column-lineage',
                 'lineage-steps', 'impact', 'ai-result'}
 MAX_BYTES = 64 * 1024 * 1024
+MAX_MANIFEST_BYTES = 16 * 1024 * 1024
+BLOCK_BYTES = 16384
 
 
 class Selection(BaseModel):
@@ -98,15 +101,18 @@ def write_artifact(
         'home_id': hashlib.sha256(str(store.home).encode()).hexdigest(), 'kind': kind, 'format': format,
         'mime_type': mime, 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest(),
         'complete': complete, 'source_required': source_required, 'source_versions': source_versions}
+    manifest_bytes = compact(metadata).encode('utf-8')
+    if len(manifest_bytes) > MAX_MANIFEST_BYTES:
+        raise AgentError('resource_limit', 'Artifact version manifest exceeds 16 MiB; narrow the selection')
     created = []
     try:
         binary, manifest = directory / (aid + '.bin'), directory / (aid + '.json')
         with binary.open('xb') as stream:
             created.append(binary)
             stream.write(data)
-        with manifest.open('x', encoding='utf-8') as stream:
+        with manifest.open('xb') as stream:
             created.append(manifest)
-            stream.write(compact(metadata))
+            stream.write(manifest_bytes)
     except OSError:
         for path in created:
             path.unlink(missing_ok=True)
@@ -126,13 +132,7 @@ class ArtifactOperations:
             return '', self._graph(w, opts, '')
         selected = self._asset(w, asset)['asset_id']
         graph = self._graph(w, opts, selected)
-        focused = graph.focus(selected, direction, opts.max_depth, opts.max_items)
-        # Focus bounds must remain visible even when they stop exactly at a depth boundary.
-        depth_boundary = any(set(graph.graph.predecessors(n) if direction == 'upstream' else
-            graph.graph.successors(n) if direction == 'downstream' else set(graph.graph.predecessors(n)) | set(graph.graph.successors(n))) - set(focused.nodes)
-            for n in focused.nodes)
-        focused.truncated |= depth_boundary
-        return selected, focused
+        return selected, graph.focus(selected, direction, opts.max_depth, opts.max_items)
 
     def _paths(self, w: str, opts: QueryOptions, asset: str, direction: str = 'upstream', max_paths: int = 50) -> dict[str, Any]:
         """Return paginated lineage paths with graph and depth boundaries."""
@@ -361,7 +361,7 @@ class ArtifactOperations:
             raise AgentError('not_found', 'Artifact does not exist')
         directory = _directory(self.store, w)
         manifest = checked_path(self.store.home, (directory / (artifact_id + '.json')).relative_to(self.store.home))
-        if not manifest.is_file() or manifest.stat().st_size > 100000:
+        if not manifest.is_file() or manifest.stat().st_size > MAX_MANIFEST_BYTES:
             raise AgentError('not_found', 'Artifact does not exist in this workspace')
         metadata = json.loads(manifest.read_text(encoding='utf-8'))
         if metadata['workspace_id'] != w or metadata['home_id'] != hashlib.sha256(str(self.store.home).encode()).hexdigest() or metadata['kind'] == 'backup':
@@ -371,15 +371,35 @@ class ArtifactOperations:
         if type(offset) is not int or type(length) is not int or not 0 <= offset <= metadata['bytes'] or not 1 <= length <= 16384:
             raise AgentError('validation_failed', 'Use valid byte offset and length1–16384')
         path = checked_path(self.store.home, (directory / (artifact_id + '.bin')).relative_to(self.store.home))
-        if path.stat().st_size != metadata['bytes'] or metadata['bytes'] > MAX_BYTES:
-            raise AgentError('conflict', 'Artifact size changed')
+        expected = metadata['bytes']
+        digest = metadata['sha256']
+        length = min(length, max(1, (opts.max_chars - 400) * 3 // 4), expected - offset)
         with path.open('rb') as stream:
-            digest = hashlib.file_digest(stream, 'sha256').hexdigest()
-            if digest != metadata['sha256']:
-                raise AgentError('conflict', 'Artifact integrity failed')
-            length = min(length, max(1, (opts.max_chars - 400) * 3 // 4))
-            stream.seek(offset)
-            data = stream.read(length)
+            stat = os.fstat(stream.fileno())
+            if stat.st_size != expected or expected > MAX_BYTES:
+                raise AgentError('conflict', 'Artifact size changed')
+            # Keep hashes for one verified artifact per service. Always verify the bytes being returned.
+            key = (path, digest, expected, stat.st_dev, stat.st_ino, stat.st_mtime_ns, stat.st_ctime_ns)
+            cached_key, hashes = getattr(self, '_verified_artifact_blocks', (None, ()))
+            if cached_key != key:
+                whole, hashes = hashlib.sha256(), []
+                for _ in range(0, expected, BLOCK_BYTES):
+                    block = stream.read(BLOCK_BYTES)
+                    whole.update(block)
+                    hashes.append(hashlib.sha256(block).digest())
+                if whole.hexdigest() != digest:
+                    raise AgentError('conflict', 'Artifact integrity failed')
+                self._verified_artifact_blocks = (key, hashes)
+            first = offset // BLOCK_BYTES
+            stream.seek(first * BLOCK_BYTES)
+            verified = bytearray()
+            for index in range(first, (offset + length + BLOCK_BYTES - 1) // BLOCK_BYTES):
+                block = stream.read(BLOCK_BYTES)
+                if hashlib.sha256(block).digest() != hashes[index]:
+                    raise AgentError('conflict', 'Artifact integrity failed')
+                verified.extend(block)
+            start = offset % BLOCK_BYTES
+            data = verified[start:start + length]
         return {'artifact_id': artifact_id, 'encoding': 'base64', 'offset': offset,
                 'data': base64.b64encode(data).decode(), 'next_offset': offset + len(data),
                 'bytes': metadata['bytes'], 'sha256': digest, 'complete': offset + len(data) == metadata['bytes'],

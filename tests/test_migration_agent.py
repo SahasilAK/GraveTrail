@@ -286,6 +286,10 @@ def test_file_guided_ai_migration_keeps_both_outputs_and_requires_review(tmp_pat
                 assert "migration/lineage.svg" in bundle.namelist()
                 assert "migration/ai-source-review.json" in bundle.namelist()
                 assert b"Confirm the final output grain." in bundle.read("review/result.sql.txt")
+            configured = service.configure_validation(store, w, pid, changed, "staged", {"not_null": ["id"]}, [])
+            assert engine.source_review_status(configured) == {source: "applied"}
+            incremental = service.configure_validation(store, w, pid, configured["id"], "staged", {}, ["id"])
+            assert engine.source_review_status(incremental) == {source: "stale"}
 
 
 def test_large_source_resumes_after_restart_and_keeps_unresolved_parts_reviewable(tmp_path):

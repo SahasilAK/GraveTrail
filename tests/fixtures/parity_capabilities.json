@@ -162,7 +162,7 @@
   },
   "P05": {
     "capability_id": "P05",
-    "description": "Default profile, each of five task routes and ordered fallback profiles",
+    "description": "Default profile, manual and project task routes, and ordered fallback profiles",
     "cli": [
       [
         "providers",
@@ -1545,7 +1545,7 @@
   },
   "A06": {
     "capability_id": "A06",
-    "description": "Explicit staged project AI/hybrid analysis with offline disclosure preview, semantic validation and paged reports",
+    "description": "Independent project AI analysis with offline disclosure preview, semantic validation and paged reports",
     "cli": [
       [
         "lineage",

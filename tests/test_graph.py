@@ -13,6 +13,10 @@ def test_cycle_safe_bounded_search_and_contraction() -> None:
     simple = graph.simplified()
     assert "t" not in simple.nodes and simple.graph.has_edge("a", "b")
     assert {e["edge_id"] for e in simple.graph["a"]["b"]["evidence"]} == {"at", "tb"}
+    for node in nodes:
+        node["temporary"] = True
+    retained = LineageGraph(nodes, edges).simplified(keep=iter(["b", "a"]))
+    assert {"a", "b"} <= set(retained.nodes)
 
 
 def test_path_limits_and_cycles_are_explicit_boundaries() -> None:

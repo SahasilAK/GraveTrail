@@ -58,7 +58,9 @@ Migration previews one part at a time when the whole file or stage exceeds the p
    file I/O and runtime macro bindings remain review items.
 2. **Validate against source.** Preview and choose **Run source validation**. Read the AI assessment
    for each source region and the separate static SQL, dependency and schema checks. A failed check
-   can lower an AI assessment. A planned upstream model can remain pending while you save a
+   can lower an AI assessment. For example, SQL checks flag a changed literal output such as a currency
+   code or a missing duplicate row in a literal `UNION ALL`. New and reconverted plans record this
+   evidence. A planned upstream model can remain pending while you save a
    downstream draft. Reviewed handoff still requires the complete dependency chain. Runtime
    equivalence stays unverified.
 3. **Optimize.** Preview and choose **Run optimization**, or **Continue to review without
@@ -86,6 +88,7 @@ Reopen the same project and select the in-progress file. Completed parts and sta
 saved even with provider history disabled. After an interruption or cancellation, check the file's
 stage, then preview its next disclosure. **Send next part** uses the latest preview. If a required
 upstream draft or materialization setting changes, the app can mark the saved comparison stale.
+Saving validation checks alone preserves the file's review status.
 Return to **AI conversion**, select the affected file, and follow the displayed stage to refresh
 the comparison. Use a fresh pin whenever the request or revision changes.
 
@@ -286,8 +289,7 @@ run;
 3. In **Lineage**, find the generated edge from `stg_orders` to `daily_order_totals`.
    In **Validation**, choose `daily_order_totals`, enter `legacy.daily_order_totals` as the
    baseline, select `order_id` as the comparison key and `amount` as the keyed value, then save.
-4. If the app marks the SQL file's comparison stale after saving the checks, [refresh the file](#resume-a-file).
-   In **Review**, inspect each SQL model and use **Record engineer review** to confirm its
+4. In **Review**, inspect each SQL model and use **Record engineer review** to confirm its
    behavior and address the listed findings. Review `stg_orders` before `daily_order_totals`.
 5. In **Export**, choose **Pilot handoff** and select `daily_order_totals`. Choose **Prepare dbt
    bundle**, then **Download dbt project**. The ZIP includes both SQL models. Its manifest records

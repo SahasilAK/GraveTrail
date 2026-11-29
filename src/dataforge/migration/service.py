@@ -679,7 +679,9 @@ def configure_validation(store, workspace, project_id, expected_revision, model,
                 incremental[model] = keys
             else:
                 incremental.pop(model, None)
-            settings["incremental"] = incremental
+            # A validation-only save must retain the existing conversion context.
+            if incremental or "incremental" in settings:
+                settings["incremental"] = incremental
         revision = {**base, "id": uuid.uuid4().hex, "parent": base["id"], "settings": settings}
         _publish(store, workspace, project_id, base["id"], revision)
     return revision

@@ -105,7 +105,7 @@ def register(app: typer.Typer, invoke: Callable[..., Any], fail: Callable[..., A
                 reconvert: Annotated[bool, typer.Option(help='Regenerate an already converted project.')] = False,
                 plan_only: Annotated[bool, typer.Option(help='Prepare an AI source plan without static drafts.')] = False,
                 background: Annotated[bool, typer.Option(help='Return a job ID. Poll with jobs status --wait.')] = False) -> None:
-        """Run static conversion against the project's confirmed revision."""
+        """Prepare a guided AI plan with --plan-only, or generate offline static drafts."""
         invoke(ctx, 'migration_convert', workspace, background=background, project_id=project_id,
                expected_revision=expected_revision, reconvert=reconvert, plan_only=plan_only)
 

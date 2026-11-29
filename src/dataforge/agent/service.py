@@ -955,8 +955,8 @@ class AgentService(DbtOperations, ProviderOperations, AIOperations, ReportOperat
         Raises:
             AgentError: If the operation is invalid, unauthorized, or unavailable."""
         assets = self.store.rows("SELECT * FROM assets WHERE workspace_id=? ORDER BY asset_id LIMIT 20001", [w])
-        edges = self.store.rows("SELECT edge_id FROM edges WHERE workspace_id=? ORDER BY edge_id LIMIT 100001", [w])
-        if len(assets) > 20000 or len(edges) > 100000:
+        count = self.store.rows("SELECT count(*) AS total FROM edges WHERE workspace_id=?", [w])[0]["total"]
+        if len(assets) > 20000 or count > 100000:
             raise AgentError("resource_limit", "Graph exceeds 20,000 assets or 100,000 evidence edges")
         edges = self.store.edges(w)
         graph = LineageGraph(assets, edges, self.store.setting(w, "min_lineage_confidence", 0.),
@@ -994,13 +994,14 @@ class AgentService(DbtOperations, ProviderOperations, AIOperations, ReportOperat
             boundaries.append('unresolved')
         if focused.truncated:
             boundaries.append("items_or_missing_metadata")
-        for node in focused.nodes:
+        included = set(focused.nodes)
+        for node in included:
             neighbors = set()
             if direction in {"upstream", "combined"}:
                 neighbors.update(graph.graph.predecessors(node))
             if direction in {"downstream", "combined"}:
                 neighbors.update(graph.graph.successors(node))
-            if neighbors - set(focused.nodes):
+            if neighbors - included:
                 boundaries.append("depth")
                 break
         items = []
@@ -1223,14 +1224,14 @@ class AgentService(DbtOperations, ProviderOperations, AIOperations, ReportOperat
         Raises:
             AgentError: If the operation is invalid, unauthorized, or unavailable."""
         rows = self.store.rows("""SELECT s.statement_id,s.file_id,s.start_line,s.end_line,s.code,
-            s.content_hash AS source_hash,f.relative_path FROM statements s
+            s.content_hash AS source_hash,f.relative_path,f.content_hash AS current_hash FROM statements s
             JOIN source_files f ON s.file_id=f.file_id AND s.workspace_id=f.workspace_id
             WHERE s.workspace_id=? AND s.statement_id=?""", [w, statement_id])
         if not rows:
             raise AgentError("not_found", "Statement does not exist in this workspace")
         row = rows[0]
-        source = self.store.rows("SELECT content_hash FROM source_files WHERE file_id=? AND workspace_id=?", [row["file_id"], w])[0]
-        return {**row, "source_current": source["content_hash"] == row["source_hash"]}
+        row["source_current"] = row.pop("current_hash") == row["source_hash"]
+        return row
 
     def _source(self, w: str, opts: QueryOptions, file_id: str | None=None, statement_id: str | None=None, operation_id: str | None=None,
                 start_line: int | None=None, end_line: int | None=None, full: bool=False,

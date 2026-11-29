@@ -12,6 +12,7 @@ from typer.testing import CliRunner
 from dataforge.agent.contracts import AccessPolicy, AgentError, AgentSettings
 from dataforge.agent.mcp_server import create_server
 from dataforge.agent.service import AgentService
+from dataforge.artifacts import write_artifact
 from dataforge.cli import app
 from dataforge.ingestion import Importer
 from dataforge.services import analyze
@@ -51,6 +52,18 @@ def test_original_binary_artifact_roundtrip_authorization_and_paths(tmp_path: Pa
             return data
 
         assert read_artifact(artifact, length=7) == original
+        versions = {f'{i:032x}': [artifact['sha256']] for i in range(2000)}
+        multi_block = bytes(range(251)) * 160
+        large_manifest = write_artifact(store, w, 'original-source', 'raw', multi_block, True, versions, True)
+        assert read_artifact(large_manifest, length=9001) == multi_block
+        aid = large_manifest['artifact_id']
+        assert service.call('artifact_read', w, artifact_id=aid, offset=len(multi_block))['complete']
+        binary = store.home / 'agent' / 'artifacts' / w / (aid + '.bin')
+        with binary.open('r+b') as stream:
+            stream.seek(16384)
+            stream.write(b'!')
+        with pytest.raises(AgentError, match='integrity'):
+            service.call('artifact_read', w, artifact_id=aid, offset=16383, length=2)
         with pytest.raises(AgentError):
             service.call('artifact_read', w, artifact_id=artifact['artifact_id'], offset=-1)
         bundle = service.call('artifact_create', w, kind='source-bundle', format='zip', selection={'file_ids': [fid]})

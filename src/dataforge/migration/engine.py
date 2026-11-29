@@ -52,7 +52,7 @@ MARKER = "__migration_ref_"
 MAX_ARTIFACT = 1024 * 1024
 MAX_PROJECT = 100 * MAX_ARTIFACT
 MAX_REGIONS = 20_000
-VERSION = 10
+VERSION = 11
 DIALECT_ERRORS = (SqlglotError, ValueError, RecursionError, TypeError, KeyError, AttributeError)
 UNSAFE_FUNCTIONS = frozenset({"java_method", "reflect", "read_files", "read_csv", "read_parquet", "http_get"})
 
@@ -202,13 +202,32 @@ def _sql_query_evidence(query, target):
             for cell in row.expressions) for row in rows):
             literal_tables.append(fingerprint(sorted(row.sql() for row in rows)))
     casts = {}
+    constants = {}
+    literal_branches = []
+    for operation in query.find_all(exp.SetOperation):
+        for operand in (operation.this, operation.expression):
+            branch = operand.unnest()
+            if not isinstance(branch, exp.Select) or any(value for key, value in branch.args.items() if key != "expressions"):
+                continue
+            cells = [item.unalias().unnest() for item in branch.selects]
+            if cells and all(isinstance(node, (exp.Literal, exp.Boolean, exp.Null, exp.Neg, exp.Cast,
+                                               exp.DataType, exp.DataTypeParam))
+                             for cell in cells for node in cell.walk()):
+                literal_branches.append(fingerprint([cell.sql(dialect=target.dialect, comments=False) for cell in cells]))
     if isinstance(query, exp.Select):
         for item in query.selects:
+            if isinstance(item, exp.Alias):
+                literal = item.this.unnest()
+                if isinstance(literal, (exp.Literal, exp.Boolean, exp.Null)) or (
+                    isinstance(literal, exp.Neg) and isinstance(literal.this, exp.Literal)
+                ):
+                    constants[item.alias.casefold()] = fingerprint(literal.sql(comments=False))
             if isinstance(item, exp.Alias) and isinstance(item.this, exp.Cast):
                 if mapped := target.map_type(item.this.to.sql(dialect=target.dialect)):
                     casts[item.alias.casefold()] = mapped
     return {"operations": operations, "filter_columns": filters, "union_all": union_all,
-            "literal_tables": sorted(literal_tables), "casts": casts,
+            "literal_tables": sorted(literal_tables), "casts": casts, "constants": constants,
+            "literal set branches": sorted(literal_branches),
             "predicate values or operators": _sql_predicate_facts(query), "join types or keys": _sql_join_facts(query),
             "ranking keys or sort direction": _sql_ranking_facts(query)}
 
@@ -332,14 +351,20 @@ def _replace_input(table, columns, token):
         table.set("alias", exp.TableAlias(this=name))
 
 
-def normalize_proposal(sql, target, wrappers, bindings, *, guarded_drop=None):
+def normalize_proposal(sql, target, wrappers, bindings, *, guarded_drop=None, local_temp=None):
     """Remove a matching simple wrapper and bind only exact, unambiguous planned inputs."""
     try:
         try:
             query, _, refs, config = inspect_sql(sql, target.dialect)
             changed = False
         except DIALECT_ERRORS:
-            query, _, refs, config = inspect_sql(sql, target.dialect, wrappers=wrappers, guarded_drop=guarded_drop)
+            if local_temp and re.search(r"\bINTO\b", sql, re.I) and not any(mark in sql for mark in ("{{", "{%", "{#", MARKER)):
+                query, name, kind, _ = sql_unit(sql, "tsql", merge_draft=True)
+                if query is None or name != local_temp or kind != "ephemeral":
+                    return sql
+                refs, config = {}, None
+            else:
+                query, _, refs, config = inspect_sql(sql, target.dialect, wrappers=wrappers, guarded_drop=guarded_drop)
             changed = True
         if unsafe_query(query):
             return sql
@@ -1493,7 +1518,10 @@ def validate(snapshot, plan, files, reviews=None):
                     missing.add("literal VALUES rows")
                 if evidence["casts"].items() - observed["casts"].items():
                     missing.add("declared projection casts")
-                for behavior in ("predicate values or operators", "join types or keys", "ranking keys or sort direction"):
+                if evidence.get("constants", {}).items() - observed["constants"].items():
+                    missing.add("projected literal values")
+                for behavior in ("predicate values or operators", "join types or keys", "ranking keys or sort direction",
+                                 "literal set branches"):
                     if Counter(evidence.get(behavior, ())) - Counter(observed[behavior]):
                         missing.add(behavior)
                 if missing:
