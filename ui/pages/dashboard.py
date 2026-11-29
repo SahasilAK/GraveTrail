@@ -4,6 +4,7 @@ from html import escape
 import streamlit as st
 
 from dataforge.lineage_builder import load_builder
+from dataforge.migration.service import projects
 from dataforge.services import run_sql_example
 from ui.common import context, load_graph, title
 from ui.lineage_navigation import focus_asset
@@ -124,8 +125,19 @@ with st.container(key="overview_actions"):
             _page_button("Analyze files", "ui/pages/analysis.py", ":material/arrow_forward:", width="stretch")
     with migration:
         st.subheader("Migrate to dbt", icon=":material/conversion_path:")
-        st.write("Convert SQL, SAS, or dbt sources into a draft dbt project for Databricks.")
-        _page_button("Open Migration", "ui/pages/migration.py", ":material/arrow_forward:", width="stretch")
+        existing = {row["id"]: row["name"] for row in projects(store, w)}
+        if existing:
+            selected = st.selectbox("Migration project", [*existing, ""], format_func=lambda p: existing.get(p, "New migration"),
+                                    key=f"overview_migration_{w}")
+            if st.button("Open Migration", icon=":material/arrow_forward:", type="primary", width="stretch"):
+                prefix = f"migration_{w}_"
+                st.session_state[prefix + "project"] = selected
+                for suffix in ("entry", "new", "open", "preflight"):
+                    st.session_state.pop(prefix + suffix, None)
+                st.switch_page("ui/pages/migration.py")
+        else:
+            st.write("Convert SQL, SAS, or dbt sources into a draft dbt project for Databricks.")
+            _page_button("Open Migration", "ui/pages/migration.py", ":material/arrow_forward:", width="stretch")
 
 if files:
     connected, health = st.columns([2, 1], gap="medium", border=True)

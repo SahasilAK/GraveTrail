@@ -1,6 +1,7 @@
 """Shared stored-fact inventory, history, dictionary, schema and health reports."""
 import json
-from collections import Counter
+from collections import Counter, defaultdict
+from itertools import groupby
 from typing import Any
 
 from dataforge.agent.contracts import AgentError, QueryOptions
@@ -24,18 +25,28 @@ def data_dictionary(store: Store, workspace: str, query: str = '') -> list[dict[
         Dictionary rows containing asset, column, type, and provenance fields.
     """
     rows = []
-    for asset in store.assets(workspace):
-        if query.casefold() not in asset['name'].casefold():
-            continue
-        metadata = json.loads(asset['metadata'])
+    term = query.casefold()
+    assets = [(asset, json.loads(asset['metadata'])) for asset in store.assets(workspace)
+              if term in asset['name'].casefold()]
+    missing = [asset['asset_id'] for asset, metadata in assets if not metadata.get('columns')]
+    by_asset = defaultdict(list)
+    if missing:
+        references = store.rows("""SELECT DISTINCT asset_id,column_name FROM column_usages
+            WHERE workspace_id=? AND asset_id IN (SELECT unnest(?::VARCHAR[])) ORDER BY asset_id,column_name""",
+            [workspace, missing])
+        for reference in references:
+            by_asset[reference['asset_id']].append(reference['column_name'])
+    for asset, metadata in assets:
         columns = metadata.get('columns', [])
         if columns:
-            provenance = 'SQL DDL declaration' if metadata.get('schema_status') == 'declared' else 'CSV header / sampled type'
+            provenance = {'dbt_catalog': 'Imported dbt catalog', 'seed_header': 'Imported CSV seed header'}.get(
+                metadata.get('schema_origin'),
+                'SQL DDL declaration' if metadata.get('schema_status') == 'declared' else 'CSV header / sampled type')
             rows.extend({'asset': asset['name'], 'column': c['name'], 'type': c['type'], 'provenance': provenance} for c in columns)
         else:
-            usages = store.rows('SELECT DISTINCT column_name FROM column_usages WHERE workspace_id=? AND asset_id=? ORDER BY column_name', [workspace, asset['asset_id']])
-            rows.extend({'asset': asset['name'], 'column': u['column_name'], 'type': 'unknown',
-                         'provenance': 'direct code reference; incomplete schema'} for u in usages)
+            usages = by_asset[asset['asset_id']]
+            rows.extend({'asset': asset['name'], 'column': column, 'type': 'unknown',
+                         'provenance': 'direct code reference; incomplete schema'} for column in usages)
             if not usages:
                 rows.append({'asset': asset['name'], 'column': 'unknown', 'type': 'unknown', 'provenance': 'table reference only'})
     return rows
@@ -61,8 +72,11 @@ def workspace_health(store: Store, workspace: str, graph: LineageGraph | None = 
                         'downstream': graph.graph.out_degree(n)} for n, a in graph.nodes(data=True)],
                        key=lambda x: (-x['connections'], x['name'], x['asset_id']))
     cycles = graph.cycles()
-    return {'counts': {'source_files': len(files), 'assets': len(graph.nodes), 'edges': len(store.edges(workspace)),
-            'diagnostics': len(store.diagnostics(workspace)), 'isolated': sum(graph.graph.degree(n) == 0 for n in graph.nodes),
+    totals = store.rows("""SELECT (SELECT count(*) FROM edges WHERE workspace_id=?) AS edges,
+                          (SELECT count(*) FROM diagnostics WHERE workspace_id=?) AS diagnostics""",
+                        [workspace, workspace])[0]
+    return {'counts': {'source_files': len(files), 'assets': len(graph.nodes), **totals,
+            'isolated': sum(graph.graph.degree(n) == 0 for n in graph.nodes),
             'temporary': sum(a['temporary'] for _, a in graph.nodes(data=True)), 'cyclic_groups': len(cycles)},
             'parsing_status': dict(Counter(f['parsing_status'] for f in files)), 'hotspots': hotspots[:limit],
             'cycles': cycles[:limit], 'unresolved_support_count': len(graph.unresolved_edges),
@@ -82,16 +96,22 @@ def validate_lineage_evidence(store: Store, workspace: str) -> dict[str, Any]:
     """
     invalid = []
     edges = store.edges(workspace)
-    for edge in edges:
-        valid = bool(edge['code']) and 1 <= edge['start_line'] <= edge['end_line'] and 0 <= edge['confidence'] <= 1
+    def version(edge):
+        return edge['file_id'], edge['source_hash'] or ''
+
+    edges.sort(key=version)
+    for (fid, digest), group in groupby(edges, version):
         try:
-            source = store.file(edge['file_id'], edge['source_hash'])
+            source = store.file(fid, digest)
             lines = source['raw_content'].splitlines(keepends=True)
-            valid &= edge['end_line'] <= len(lines) and edge['code'].strip() in ''.join(lines[edge['start_line'] - 1:edge['end_line']])
         except (ValueError, OSError):
-            valid = False
-        if not valid:
-            invalid.append({'edge_id': edge['edge_id'], 'file_id': edge['file_id'], 'reason': 'missing_or_invalid_original_evidence'})
+            lines = []
+        for edge in group:
+            valid = (bool(edge['code']) and 1 <= edge['start_line'] <= edge['end_line'] <= len(lines)
+                     and 0 <= edge['confidence'] <= 1
+                     and edge['code'].strip() in ''.join(lines[edge['start_line'] - 1:edge['end_line']]))
+            if not valid:
+                invalid.append({'edge_id': edge['edge_id'], 'file_id': fid, 'reason': 'missing_or_invalid_original_evidence'})
     from dataforge.dbt.evidence import validate_dbt_evidence
     dbt = validate_dbt_evidence(store, workspace)
     invalid.extend(dbt['invalid'])
@@ -118,11 +138,12 @@ def code_matches(store: Store, workspace: str, query: str,
     if not query or len(query) > 1024:
         raise AgentError('validation_failed', 'Literal code query requires 1–1024 characters')
     rows = []
+    term = query.casefold()
     for source in store.files(workspace):
         if source['extension'] == '.csv':
             continue
-        for line, text in enumerate(store.file(source['file_id'])['raw_content'].splitlines(), 1):
-            if query.casefold() in text.casefold():
+        for line, text in enumerate(store.file(source['file_id'], source['content_hash'])['raw_content'].splitlines(), 1):
+            if term in text.casefold():
                 rows.append({'file_id': source['file_id'], 'path': source['relative_path'], 'line': line, 'code': text,
                              'content_hash': source['content_hash']})
                 if len(rows) >= limit:

@@ -337,6 +337,7 @@ def test_large_source_resumes_after_restart_and_keeps_unresolved_parts_reviewabl
 
     with closing(Store(tmp_path)) as store:
         current, _ = service.load(store, w, pid)
+        assistance._insert(store, w, pid, "old-scope", "ai_file", "saved", {"_source": "removed-source"})
         assert workflow.resume_source(store, w, current, base) == "large"
         resumed = workflow.preview(store, *args, "convert")
         assert resumed["pin"] == pending["pin"]

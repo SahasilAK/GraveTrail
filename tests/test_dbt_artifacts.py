@@ -128,6 +128,9 @@ def test_catalog_wildcard_traces_through_compiled_models(tmp_path, catalog_error
         assert [(i['table'], i['column_name']) for i in trace['derivations'][-1]['inputs']] == [('raw.orders', 'amount')]
         assert all('compiled_code' in ' '.join(d['coverage']) for d in trace['derivations'])
         assert 'matching imported dbt catalog' in ' '.join(trace['derivations'][-1]['coverage'])
+        from dataforge.reporting import data_dictionary
+        assert any(row['column'] == 'amount' and row['provenance'] == 'Imported dbt catalog'
+                   for row in data_dictionary(store, w))
         assert trace_columns(store, w, target, 'unlisted')['state'] == 'no_known_dependency'
 
 

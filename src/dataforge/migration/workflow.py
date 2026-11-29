@@ -73,15 +73,23 @@ def state(store, workspace, project, base, source_id):
 
 
 def resume_source(store, workspace, project, base):
-    rows = store.rows("""SELECT activity_id,body FROM migration_activity
+    rows = store.rows("""SELECT activity_id FROM migration_activity
                          WHERE workspace_id=? AND project_id=? AND kind='ai_file'
-                         ORDER BY created_at DESC LIMIT 1""", [workspace, project["id"]])
-    source = service._read(rows[0]["body"]).get("_source") if rows else None
-    if source:
-        try:
-            return source if _scope(project, base, source)[1] == rows[0]["activity_id"] else None
-        except ValueError:
-            return None
+                         ORDER BY created_at DESC,activity_id""", [workspace, project["id"]])
+    keys = {}
+    for row in rows:
+        saved = store.rows("""SELECT body FROM migration_activity WHERE workspace_id=? AND project_id=?
+                              AND activity_id=? AND kind='ai_file'""", [workspace, project["id"], row["activity_id"]])
+        if not saved:
+            continue
+        source = service._read(saved[0]["body"]).get("_source")
+        if source not in keys:
+            try:
+                keys[source] = _scope(project, base, source)[1]
+            except ValueError:
+                keys[source] = None
+        if keys[source] == row["activity_id"]:
+            return source
     return None
 
 

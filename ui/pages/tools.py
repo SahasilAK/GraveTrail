@@ -7,10 +7,12 @@ title("Engineering tools", "Search code, inspect schemas and assess downstream i
 store, w = context()
 mode = st.segmented_control("Tool", ["Code search", "Data dictionary", "Impact analysis"], default="Code search")
 if mode == "Code search":
-    query = st.text_input("Find text in imported source", placeholder="Table, column, procedure or keyword")
+    query = st.text_input("Find text in imported source", placeholder="Table, column, procedure or keyword", max_chars=1024)
     if query:
-        results = code_matches(store, w, query, 1000)
-        st.caption(f"{len(results)} results (maximum 1,000). CSV values are excluded from code search.")
+        results = code_matches(store, w, query, 1001)
+        count = "Showing the first 1,000 matches" if len(results) > 1000 else f"{len(results):,} matches"
+        results = results[:1000]
+        st.caption(f"{count}. CSV values are excluded from code search.")
         st.dataframe(results, hide_index=True, column_config={"file_id": None, "content_hash": None, "path": "Source file", "line": "Line", "code": "Matching source"}, alt="Code search results")
         downloads(results, "code_search", include_html=False)
         source_viewer(store, list(dict.fromkeys(r["file_id"] for r in results)), "search_source")
@@ -31,4 +33,6 @@ elif mode == "Impact analysis":
         st.dataframe(rows, hide_index=True, column_config={"file_id": None, "statement_id": None, "source_hash": None}, alt="Investigation results")
         downloads(rows, "impact")
         if focused.truncated:
-            st.warning("Impact report reached the 1,000 asset limit. Explore a narrower subgraph.")
+            st.warning("Impact coverage is partial. Check the traversal depth, the 1,000-asset limit and missing asset metadata.")
+        if focused.unresolved_edges:
+            st.warning(f"{len(focused.unresolved_edges):,} unresolved relationships require review.")

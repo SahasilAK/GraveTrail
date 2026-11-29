@@ -7,6 +7,7 @@ import io
 import json
 import zipfile
 from collections import defaultdict
+from collections.abc import Iterable
 from typing import TYPE_CHECKING, Any
 
 import networkx as nx
@@ -488,6 +489,15 @@ def report_html(rows: list[dict[str, Any]]) -> str:
     header = "".join(f"<th>{html.escape(k)}</th>" for k in (rows[0] if rows else []))
     body = "".join("<tr>" + "".join(f"<td>{html.escape(str(v))}</td>" for v in r.values()) + "</tr>" for r in rows)
     return '<!doctype html><html lang="en"><meta charset="utf-8"><title>GraveTrail report</title><style>body{font:14px system-ui;margin:24px}table{border-collapse:collapse}td,th{padding:8px;border:1px solid #ccd;text-align:left;white-space:pre-wrap}</style><h1>GraveTrail report</h1><table><thead><tr>' + header + '</tr></thead><tbody>' + body + '</tbody></table></html>'
+
+
+def evidence_versions(evidence: Iterable[dict[str, Any]]) -> dict[str, list[str]]:
+    """Group distinct cited versions by file for original-source downloads."""
+    versions = defaultdict(set)
+    for row in evidence:
+        if row.get("file_id") and row.get("source_hash"):
+            versions[row["file_id"]].add(row["source_hash"])
+    return {fid: sorted(hashes) for fid, hashes in versions.items()}
 
 
 def source_bundle(

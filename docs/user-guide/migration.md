@@ -4,6 +4,7 @@ Choose **Open Migration** on Overview or **Engineering → Migration** to create
 from retained sources. **Create migration** on Analysis pins the latest committed analysis.
 **Migrate selection** on Lineage starts from the selected asset and includes known upstream
 producers. **Create migration** in Lineage Builder pins the current design and starts a scaffold.
+If your workspace already has projects, choose one on Overview and select **Open Migration** to resume it.
 
 The guided workflow also runs through [the CLI](../CLI_GUIDE.md#guided-ai-migration) and
 [MCP](../MCP_INTEGRATION.md#guided-ai-migration).

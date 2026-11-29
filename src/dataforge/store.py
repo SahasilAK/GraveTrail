@@ -233,7 +233,7 @@ class Store:
                 [source['workspace_id'], file_id, content_hash])):
                 raise ValueError("Original source version is not referenced by this file")
             from dataforge.ingestion import decode
-            data = (self.home / "blobs" / content_hash).read_bytes()
+            data = self._verified_blob(content_hash)
             text, encoding, _ = decode(data)
             source.update(raw_content=text, content_hash=content_hash, file_size=len(data), encoding=encoding,
                           line_count=len(text.splitlines()), storage_path="blobs/" + content_hash)
@@ -241,17 +241,20 @@ class Store:
 
     def original(self, file_id: str, content_hash: str | None = None) -> bytes:
         """Read the immutable original bytes for a current or referenced source version."""
-        return (self.home / "blobs" / self.file(file_id, content_hash)["content_hash"]).read_bytes()
+        return self._verified_blob(self.file(file_id, content_hash)["content_hash"])
 
     def snapshot_content(self, inventory: dict[str, Any]) -> str:
         """Read an immutable inventory snapshot and verify its content hash."""
-        digest = inventory["content_hash"]
+        return self._verified_blob(inventory["content_hash"]).decode(inventory["encoding"])
+
+    def _verified_blob(self, digest: str) -> bytes:
+        """Read the exact retained bytes identified by a source digest."""
         if not re.fullmatch(r"[0-9a-f]{64}", digest):
             raise ValueError("Invalid inventory content hash")
         data = (self.home / "blobs" / digest).read_bytes()
         if hashlib.sha256(data).hexdigest() != digest:
             raise ValueError("Original source blob failed integrity verification")
-        return data.decode(inventory["encoding"])
+        return data
 
     def assets(self, workspace: str) -> list[dict[str, Any]]:
         """List workspace assets ordered by name."""

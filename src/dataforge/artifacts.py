@@ -5,6 +5,7 @@ import json
 import os
 import re
 import uuid
+from itertools import chain
 from pathlib import Path
 from typing import Any, Literal
 
@@ -16,6 +17,7 @@ from dataforge.configuration import VisualizationSettings
 from dataforge.excel_exports import XLSX_MIME
 from dataforge.exports import (
     column_trace_csv,
+    evidence_versions,
     graph_data,
     graph_html,
     path_rows,
@@ -272,22 +274,22 @@ class ArtifactOperations:
             direction = 'downstream' if kind == 'impact' else selection.direction
             _, graph = self._artifact_graph(w, opts, selection.asset, direction, all_assets=selection.all_assets)
             complete &= not graph.truncated and not graph.unresolved_edges
-            rows = graph.lineage_rows()
-            versions = {e['file_id']: e.get('source_hash', '') for _, _, a in graph.graph.edges(data=True) for e in a['evidence']}
-            versions.update({e['file_id']: e.get('source_hash', '') for e in graph.unresolved_edges})
+            versions = evidence_versions(chain(graph.unresolved_edges,
+                (e for _, _, attrs in graph.graph.edges(data=True) for e in attrs['evidence'])))
             if kind == 'graph':
                 appearance = VisualizationSettings.from_store(self.store, w)
                 data = (graph_html(graph, appearance) if format == 'html' else compact(graph_data(graph, appearance))).encode()
-            elif kind == 'lineage-steps':
-                data = (report_csv(rows) if format == 'csv' else compact(rows)).encode()
+            else:
+                rows = graph.lineage_rows()
+                if kind == 'lineage-steps':
+                    data = (report_csv(rows) if format == 'csv' else compact(rows)).encode()
         elif kind == 'paths':
             target = self._asset(w, selection.asset)['asset_id']
             graph = self._graph(w, opts, target)
             report = graph.path_report(target, selection.direction, selection.max_paths, opts.max_depth)
             complete &= report.get('complete', not report['truncated'])
-            versions = {e['file_id']: e.get('source_hash', '') for e in report.get('boundaries', [])}
-            versions.update({e['file_id']: e.get('source_hash', '') for path in report['paths']
-                             for step in path['steps'] for e in step['evidence']})
+            versions = evidence_versions(chain(report['boundaries'],
+                (e for path in report['paths'] for step in path['steps'] for e in step['evidence'])))
             rows = path_rows(report)
             if format == 'json':
                 data = compact(report).encode()
@@ -295,12 +297,11 @@ class ArtifactOperations:
             file_ids = [selection.file_id] if kind == 'original-source' else selection.file_ids
             if not file_ids and (selection.asset or selection.all_assets):
                 _, graph = self._artifact_graph(w, opts, selection.asset, selection.direction, all_assets=selection.all_assets)
-                file_ids = sorted({e['file_id'] for _, _, a in graph.graph.edges(data=True) for e in a['evidence']})
-                for _, _, attrs in graph.graph.edges(data=True):
-                    for evidence in attrs['evidence']:
-                        versions.setdefault(evidence['file_id'], set()).add(evidence['source_hash'])
-                versions = {fid: sorted(hashes) for fid, hashes in versions.items()}
-                complete &= not graph.truncated
+                evidence = [e for _, _, attrs in graph.graph.edges(data=True) for e in attrs['evidence']]
+                evidence.extend(graph.unresolved_edges)
+                file_ids = sorted({e['file_id'] for e in evidence if e.get('file_id')})
+                versions = evidence_versions(evidence)
+                complete &= not graph.truncated and not graph.unresolved_edges
             if not file_ids or len(file_ids) > 500 or set(selection.versions) - set(file_ids):
                 raise AgentError('validation_failed', 'Select 1–500 authorized source files/versions')
             total = 0
@@ -316,7 +317,8 @@ class ArtifactOperations:
                         raise AgentError('resource_limit', 'Source bundle exceeds limit or blob integrity failed')
                 versions[fid] = hashes if len(hashes) > 1 else hashes[0]
             data = self.store.original(file_ids[0], versions[file_ids[0]]) if kind == 'original-source' else source_bundle(self.store, file_ids, versions)
-            complete = complete if selection.asset else True
+            if selection.file_ids or kind == 'original-source':
+                complete = True
         elif kind == 'inventory':
             rows = source_inventory_rows(self.store, w, selection.query)
         elif kind == 'dictionary':
@@ -331,8 +333,7 @@ class ArtifactOperations:
             trace = trace_columns(self.store, w, target, selection.column, direction=selection.direction,
                                   depth=opts.max_depth, limit=opts.max_items, status=selection.status, include_source=False)
             complete &= trace['complete']
-            versions = {row['evidence']['file_id']: row['evidence']['source_hash'] for row in trace['derivations']
-                        if row.get('evidence', {}).get('file_id') and row['evidence'].get('source_hash')}
+            versions = evidence_versions(row['evidence'] for row in trace['derivations'] if row.get('evidence'))
             data = (column_trace_csv(trace) if format == 'csv' else compact(trace)).encode()
         elif kind == 'code-search':
             rows = code_matches(self.store, w, selection.query, opts.max_items + 1)

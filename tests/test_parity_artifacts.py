@@ -14,6 +14,7 @@ from dataforge.agent.mcp_server import create_server
 from dataforge.agent.service import AgentService
 from dataforge.artifacts import write_artifact
 from dataforge.cli import app
+from dataforge.exports import evidence_versions, source_bundle
 from dataforge.ingestion import Importer
 from dataforge.services import analyze
 from dataforge.store import Store
@@ -97,11 +98,29 @@ def test_original_binary_artifact_roundtrip_authorization_and_paths(tmp_path: Pa
         assert not export.isError, export
         assert len(json.loads(read_artifact(export.structuredContent))['nodes']) == 4
 
+        edge, = store.rows("SELECT edge_id,status FROM edges WHERE workspace_id=? AND file_id=?", [w, fid])
+        store.execute("UPDATE edges SET status='unresolved' WHERE edge_id=?", [edge['edge_id']])
+        partial = service.call('artifact_create', w, kind='source-bundle', format='zip', selection={'all_assets': True})
+        assert not partial['complete']
+        with zipfile.ZipFile(io.BytesIO(read_artifact(partial))) as archive:
+            assert archive.read('folder/q.sql') == original
+        store.execute("UPDATE edges SET status=? WHERE edge_id=?", [edge['status'], edge['edge_id']])
+
         Importer(store, w).files([('folder/q.sql', b'create table mart.x as select new_id from raw.a;')], {'.sql'})
         selection = {'file_id': fid, 'content_hash': evidence['source_hash'], 'start_line': 1, 'end_line': 1}
         historical = asyncio.run(server.call_tool('get_source_evidence', {'workspace_id': w, **selection}))
         assert not historical.isError and not historical.structuredContent['source_current']
         assert historical.structuredContent['items'][0]['code'] == original.decode('utf-8-sig')
+        current_hash = store.file(fid)['content_hash']
+        citations = evidence_versions([evidence, evidence, {'file_id': fid, 'source_hash': current_hash}])
+        with zipfile.ZipFile(io.BytesIO(source_bundle(store, [fid], citations))) as archive:
+            assert sorted(archive.namelist()) == sorted(f'{digest}/folder/q.sql' for digest in (current_hash, evidence['source_hash']))
+            assert archive.read(evidence['source_hash'] + '/folder/q.sql') == original
+        original_blob = store.home / 'blobs' / evidence['source_hash']
+        original_blob.write_bytes(b'changed historical evidence')
+        with pytest.raises(ValueError, match='integrity'):
+            store.original(fid, evidence['source_hash'])
+        original_blob.write_bytes(original)
         other = store.create_workspace('other')
         with pytest.raises(AgentError):
             service.call('artifact_read', other, artifact_id=artifact['artifact_id'])
