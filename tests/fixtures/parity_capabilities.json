@@ -822,7 +822,7 @@
   },
   "W05": {
     "capability_id": "W05",
-    "description": "Baseline/comparison run diff and JSON download",
+    "description": "Compare analysis runs, trace downstream impact of changed relationships and identify pinned migration models",
     "cli": [
       [
         "runs",

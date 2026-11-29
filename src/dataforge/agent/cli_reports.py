@@ -53,7 +53,8 @@ def register(app: typer.Typer, workspace_app: typer.Typer, assets_app: typer.Typ
         invoke(ctx, 'run_get', workspace, run_id=run_id)
 
     @runs.command('compare')
-    def compare(ctx: typer.Context, before: str, after: str, workspace: Workspace) -> None:
+    def compare(ctx: typer.Context, before: str, after: str, workspace: Workspace,
+                edge_source: str = '', edge_target: str = '') -> None:
         """Compare two stored analysis runs.
 
         Args:
@@ -62,7 +63,7 @@ def register(app: typer.Typer, workspace_app: typer.Typer, assets_app: typer.Typ
             after: Identifier of the later run.
             workspace: Workspace identifier.
         """
-        invoke(ctx, 'runs_compare', workspace, before=before, after=after)
+        invoke(ctx, 'runs_compare', workspace, before=before, after=after, edge_source=edge_source, edge_target=edge_target)
 
     @ingestions.command('list')
     def ingestion_list(ctx: typer.Context, workspace: Workspace) -> None:

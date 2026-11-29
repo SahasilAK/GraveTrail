@@ -102,7 +102,7 @@ against actual SDK registrations by `tests/test_documentation.py`.
 | `apply_application_theme` | `name` | `options` |
 | `cancel_job` | `job_id`, `workspace_id` | — |
 | `clear_runtime_connection` | `profile_id`, `workspace_id` | `options` |
-| `compare_analysis_runs` | `after`, `before`, `workspace_id` | `options` |
+| `compare_analysis_runs` | `after`, `before`, `workspace_id` | `edge_source`, `edge_target`, `options` |
 | `connect_runtime_reference` | `profile_id`, `workspace_id` | `options` |
 | `create_migration_project` | `expected_pin`, `name`, `workspace_id` | `setup` |
 | `create_workspace` | `name` | `description` |

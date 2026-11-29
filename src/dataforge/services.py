@@ -576,7 +576,7 @@ def _materialize(store: Store, workspace: str, run_id: str, results: list[tuple[
                     store.db.executemany(f'INSERT INTO {table} VALUES ({",".join("?" for _ in records[0])})', list(unique.values()))
     from dataforge.ai_analysis_store import refresh_published_support
     refresh_published_support(store, workspace, results)
-    return {"assets": [{"name": a[3], "kind": a[4], "job_id": json.loads(a[6]).get("job_id")} for a in registry.values()],
+    return {"assets": [{"asset_id": a[0], "name": a[3], "kind": a[4], "job_id": json.loads(a[6]).get("job_id")} for a in registry.values()],
             "edges": sorted({(e[2], e[3]) for e in rows["edges"]}),
             "files": {m["relative_path"]: m["content_hash"] for m, _ in results},
             "parser_version": PARSER_VERSION, "dialects": _analysis_dialects([m for m, _ in results], config)}

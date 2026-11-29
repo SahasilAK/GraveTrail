@@ -1,16 +1,85 @@
 """Shared stored-fact inventory, history, dictionary, schema and health reports."""
 import json
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, deque
 from itertools import groupby
 from typing import Any
 
 from dataforge.agent.contracts import AgentError, QueryOptions
+from dataforge.asset_identity import asset_label
+from dataforge.connections import current_connections
 from dataforge.graph import LineageGraph
 from dataforge.services import compare_runs
 from dataforge.store import Store
 
 READS = {'dictionary', 'asset_schema', 'health', 'lineage_validate', 'runs_list', 'run_get',
          'ingestions_list', 'ingestion_get', 'runs_compare', 'source_metadata'}
+
+
+def _snapshot_assets(store, workspace, run_id, snapshot):
+    """Index retained asset identities, including names frozen in older migration pins."""
+    assets = {a['asset_id']: a for a in snapshot['assets'] if a.get('asset_id')}
+    names = Counter(a['name'] for a in snapshot['assets'])
+    if snapshot['assets'] and not assets:
+        # Older analysis snapshots can have an exact ID/name map preserved by a migration pin.
+        pins = store.rows("""SELECT json_extract(snapshot,'$.original_edges') AS edges,
+            json_extract(snapshot,'$.original_edge_labels') AS labels FROM migration_projects
+            WHERE workspace_id=? AND json_extract_string(snapshot,'$.analysis_run')=?
+            AND json_exists(snapshot,'$.original_edge_labels') LIMIT 1""", [workspace, run_id])
+        if pins:
+            unique = {a['name']: a for a in snapshot['assets'] if names[a['name']] == 1}
+            for pair, labels in zip(json.loads(pins[0]['edges']), json.loads(pins[0]['labels']), strict=True):
+                for aid, label in zip(pair, labels, strict=True):
+                    if label in unique:
+                        assets.setdefault(aid, unique[label])
+    return assets, names
+
+
+def relationship_impact(store, workspace, first, second, source_id, target_id):
+    """Trace one changed relationship using the run in which it existed."""
+    edge = [source_id, target_id]
+    before, after = (json.loads(run['snapshot']) for run in (first, second))
+    was, now = edge in before['edges'], edge in after['edges']
+    if was == now:
+        raise AgentError('validation_failed', 'Select an added or removed relationship from this comparison.')
+    snapshot, run_id = (after, second['run_id']) if now else (before, first['run_id'])
+    children = defaultdict(set)
+    for parent, child in snapshot['edges']:
+        children[parent].add(child)
+    distances = {target_id: 0}
+    queue = deque([target_id])
+    while queue:
+        parent = queue.popleft()
+        for child in children[parent]:
+            if child not in distances:
+                distances[child] = distances[parent] + 1
+                queue.append(child)
+    asset_maps = {run['run_id']: _snapshot_assets(store, workspace, run['run_id'], saved)
+                  for run, saved in ((first, before), (second, after))}
+    by_run = {rid: {assets[k]['name']: k for k in distances if k in assets and names[assets[k]['name']] == 1}
+              for rid, (assets, names) in asset_maps.items()}
+    assets = asset_maps[run_id][0]
+    models = defaultdict(list)
+    from dataforge.migration import engine, service
+    projects = store.rows("""SELECT project_id,name,revision_id FROM migration_projects
+        WHERE workspace_id=? AND json_extract_string(snapshot,'$.analysis_run') IN (?,?) ORDER BY name,project_id""",
+        [workspace, first['run_id'], second['run_id']])
+    for project in projects:
+        pinned, revision = service.load(store, workspace, project['project_id'], project['revision_id'])
+        project_run = pinned['snapshot']['analysis_run']
+        by_name = by_run[project_run]
+        plan = revision.get('plan') or {}
+        regions = {r['id']: r['source'] for r in plan.get('regions', [])}
+        known = pinned['snapshot'].get('known_outputs', {})
+        for model, out in sorted(plan.get('outputs', {}).items()):
+            confirmed = known.get(regions[out['region']], ())
+            name = out['name'] if out['name'] in confirmed else engine.source_relation(out['name'], out['kind'])
+            if name in by_name and name in confirmed and not out.get('excluded'):
+                models[by_name[name]].append({'project': project['name'], 'project_id': project['project_id'],
+                                              'revision': project['revision_id'], 'analysis_run': project_run, 'model': model})
+    items = [{'asset_id': k, 'name': asset_label(assets[k]) if k in assets else None, 'hops_from_target': distances[k],
+              'migration_outputs': models[k]} for k in sorted(distances, key=lambda k: (distances[k], k))]
+    return {'change': 'added' if now else 'removed', 'snapshot_run': run_id, 'source_id': source_id,
+            'target_id': target_id, 'unlabelled_assets': len(distances.keys() - assets.keys()), 'items': items}
 
 
 def data_dictionary(store: Store, workspace: str, query: str = '') -> list[dict[str, str]]:
@@ -282,7 +351,8 @@ class ReportOperations:
             raise AgentError('not_found', 'Ingestion does not exist in this workspace')
         return {'ingestion': rows[0], 'complete': True}
 
-    def _runs_compare(self, w: str, opts: QueryOptions, before: str, after: str) -> dict[str, Any]:
+    def _runs_compare(self, w: str, opts: QueryOptions, before: str, after: str,
+                      edge_source: str = '', edge_target: str = '') -> dict[str, Any]:
         """Compare two completed analysis runs.
 
         Args:
@@ -290,6 +360,8 @@ class ReportOperations:
             opts: Validated operation options.
             before: Earlier analysis run identifier.
             after: Later analysis run identifier.
+            edge_source: Source asset ID of a changed relationship to trace.
+            edge_target: Target asset ID of that relationship.
 
         Returns:
             The run identifiers, comparison, and completeness status.
@@ -297,9 +369,20 @@ class ReportOperations:
         Raises:
             AgentError: If either run is not completed.
         """
-        first, second = (self._run_get(w, opts, rid)['run'] for rid in (before, after))
+        rows = self.store.rows("""SELECT run_id,status,snapshot FROM analysis_runs
+                                WHERE workspace_id=? AND run_id IN (?,?)""", [w, before, after])
+        runs = {r['run_id']: r for r in rows}
+        if before not in runs or after not in runs:
+            raise AgentError('not_found', 'Analysis run does not exist in this workspace')
+        first, second = runs[before], runs[after]
         if first['status'] != 'completed' or second['status'] != 'completed':
             raise AgentError('validation_failed', 'Compare completed analysis runs only')
+        if edge_source or edge_target:
+            self._workspace(w, source=True)
+            impact = relationship_impact(self.store, w, first, second, edge_source, edge_target)
+            items = current_connections().sanitize(impact.pop('items'))
+            return self._page(w, opts, ['relationship_impact', before, after, edge_source, edge_target], items,
+                              before=before, after=after, **impact)
         return {'before': before, 'after': after, 'comparison': compare_runs(first, second), 'complete': True}
 
     def _source_metadata(self, w: str, opts: QueryOptions, file_id: str) -> dict[str, Any]:

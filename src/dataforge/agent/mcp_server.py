@@ -552,9 +552,11 @@ def create_server(service: AgentService, host: str = "127.0.0.1", port: int = 87
         return await call('ingestion_get', workspace_id, options, ingestion_id=ingestion_id)
 
     @server.tool(annotations=read)
-    async def compare_analysis_runs(workspace_id: str, before: str, after: str, options: QueryOptions | None = None) -> CallToolResult:
-        """compare analysis runs; stored facts only, with scope/freshness/budget guards."""
-        return await call('runs_compare', workspace_id, options, before=before, after=after)
+    async def compare_analysis_runs(workspace_id: str, before: str, after: str, options: QueryOptions | None = None,
+                                    edge_source: str = '', edge_target: str = '') -> CallToolResult:
+        """Compare runs or trace downstream impact by supplying both endpoints of a changed edge."""
+        return await call('runs_compare', workspace_id, options, before=before, after=after,
+                          edge_source=edge_source, edge_target=edge_target)
 
     @server.tool(annotations=read)
     async def get_source_metadata(workspace_id: str, file_id: str, options: QueryOptions | None = None) -> CallToolResult:

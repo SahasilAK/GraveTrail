@@ -118,7 +118,7 @@ python scripts/docs/inventory.py --check
 | [`src/dataforge/graph_image_service.py`](https://github.com/SahasilAK/GraveTrail/blob/1864dc8887ac8342a8ef8b369cc8a2e8b5d2e414/src/dataforge/graph_image_service.py) | Snapshot and disclose the same filtered graph for UI and automation images. | `export_graph_image` |
 | [`src/dataforge/graph_images.py`](https://github.com/SahasilAK/GraveTrail/blob/1864dc8887ac8342a8ef8b369cc8a2e8b5d2e414/src/dataforge/graph_images.py) | Inert, fitted graph images from the browser's scene. No source text or resources. | `SVG_NS`, `RENDER_SLOTS`, `ImageOptions`, `png_available`, `safe_image_filename`, `render_graph_image`, `render_svg_png` |
 | [`src/dataforge/image_worker.py`](https://github.com/SahasilAK/GraveTrail/blob/1864dc8887ac8342a8ef8b369cc8a2e8b5d2e414/src/dataforge/image_worker.py) | Private disposable raster worker. Input is constructed internally, never uploaded SVG. | `main` |
-| [`src/dataforge/reporting.py`](https://github.com/SahasilAK/GraveTrail/blob/1864dc8887ac8342a8ef8b369cc8a2e8b5d2e414/src/dataforge/reporting.py) | Shared stored-fact inventory, history, dictionary, schema and health reports. | `READS`, `data_dictionary`, `workspace_health`, `validate_lineage_evidence`, `code_matches`, `ReportOperations` |
+| [`src/dataforge/reporting.py`](https://github.com/SahasilAK/GraveTrail/blob/1864dc8887ac8342a8ef8b369cc8a2e8b5d2e414/src/dataforge/reporting.py) | Shared stored-fact inventory, history, dictionary, schema and health reports. | `READS`, `relationship_impact`, `data_dictionary`, `workspace_health`, `validate_lineage_evidence`, `code_matches`, `ReportOperations` |
 | [`src/dataforge/transformations.py`](https://github.com/SahasilAK/GraveTrail/blob/1864dc8887ac8342a8ef8b369cc8a2e8b5d2e414/src/dataforge/transformations.py) | Scoped static column derivations and bounded traversal, shared by every interface. | `ROW_ROLES`, `IN_PLACE`, `TRANSPOSE_SCOPE`, `CONTROL_ROLES`, `STATUSES`, `INSERT_MAPPING_GAPS`, `materialize_columns`, `column_catalog`, `final_column_names`, `table_column_links`, `trace_columns` |
 
 ## AI and provider services
@@ -506,7 +506,7 @@ python scripts/docs/inventory.py --check
 | [`tests/test_parity_coverage.py`](https://github.com/SahasilAK/GraveTrail/blob/1864dc8887ac8342a8ef8b369cc8a2e8b5d2e414/tests/test_parity_coverage.py) | No module docstring; inspect the linked source. | 2 test functions |
 | [`tests/test_parity_maintenance.py`](https://github.com/SahasilAK/GraveTrail/blob/1864dc8887ac8342a8ef8b369cc8a2e8b5d2e414/tests/test_parity_maintenance.py) | No module docstring; inspect the linked source. | 2 test functions |
 | [`tests/test_parity_providers.py`](https://github.com/SahasilAK/GraveTrail/blob/1864dc8887ac8342a8ef8b369cc8a2e8b5d2e414/tests/test_parity_providers.py) | No module docstring; inspect the linked source. | 3 test functions |
-| [`tests/test_parity_reports.py`](https://github.com/SahasilAK/GraveTrail/blob/1864dc8887ac8342a8ef8b369cc8a2e8b5d2e414/tests/test_parity_reports.py) | No module docstring; inspect the linked source. | 1 test functions |
+| [`tests/test_parity_reports.py`](https://github.com/SahasilAK/GraveTrail/blob/1864dc8887ac8342a8ef8b369cc8a2e8b5d2e414/tests/test_parity_reports.py) | No module docstring; inspect the linked source. | 2 test functions |
 | [`tests/test_parity_settings.py`](https://github.com/SahasilAK/GraveTrail/blob/1864dc8887ac8342a8ef8b369cc8a2e8b5d2e414/tests/test_parity_settings.py) | No module docstring; inspect the linked source. | 4 test functions |
 
 ## Tests: parsing, graph and storage

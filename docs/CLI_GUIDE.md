@@ -136,7 +136,7 @@ The reference is checked against actual registrations by `tests/test_documentati
 | `providers routing update` | `FILE` | `--workspace`, `-w` **required**; `--expected-revision` **required**; `--help` |
 | `providers save` | `FILE` | `--workspace`, `-w` **required**; `--expected-revision` **required**; `--profile-id`; `--help` |
 | `providers test` | `PROFILE_ID` | `--workspace`, `-w` **required**; `--draft`; `--credential-prompt`, `--no-credential-prompt`; `--help` |
-| `runs compare` | `BEFORE`, `AFTER` | `--workspace`, `-w` **required**; `--help` |
+| `runs compare` | `BEFORE`, `AFTER` | `--workspace`, `-w` **required**; `--edge-source`, `--edge-target`, `--help` |
 | `runs get` | `RUN_ID` | `--workspace`, `-w` **required**; `--help` |
 | `runs list` | — | `--workspace`, `-w` **required**; `--help` |
 | `runtime info` | — | `--workspace`; `--help` |
