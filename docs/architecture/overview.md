@@ -108,6 +108,15 @@ Manual focused assistance is a separate workflow: select source lines, preview t
 redacted request, request a saved validated result, then explicitly merge eligible inferred
 claims. Advisory explanations and direct-column advice are not mergeable lineage.
 
+## One migration project
+
+Migration pins retained source versions or a saved Lineage Builder design in the workspace.
+Guided AI conversion saves a source-by-source draft, comparison, and optional optimization.
+Offline conversion uses deterministic static rules. Each dbt draft has its own lineage,
+source mappings and review findings. Review and export bind to a specific draft revision.
+Runtime verification happens externally, with results recorded against that revision.
+See [migration architecture](migration.md) for storage, validation and export boundaries.
+
 ## Evidence and query meaning
 
 An edge retains original file/version, exact statement and coordinates, operation, method,

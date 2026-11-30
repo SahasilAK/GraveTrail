@@ -46,6 +46,15 @@ extra:
     - assets/images/gravetrail-lineage-builder.png
     - assets/images/gravetrail-source-evidence.png
     - assets/images/gravetrail-sql-example.mp4
+    - assets/images/gravetrail-migration-setup.png
+    - assets/images/gravetrail-migration-snowflake.png
+    - assets/images/gravetrail-migration-ai-disclosure.png
+    - assets/images/gravetrail-migration-ai-diff.png
+    - assets/images/gravetrail-migration-review.png
+    - assets/images/gravetrail-migration-lineage.png
+    - assets/images/gravetrail-migration-validation.png
+    - assets/images/gravetrail-migration-export.png
+    - assets/images/gravetrail-migration-walkthrough.mp4
     - assets/examples/lineage.html
     - assets/images/gravetrail-source-import.png
     - assets/images/gravetrail-analysis-results.png
@@ -100,6 +109,7 @@ nav:
       - Explore lineage and impact: user-guide/explore.md
       - Inspect evidence: user-guide/evidence.md
       - Columns and transformations: user-guide/columns.md
+      - Migrate to dbt: user-guide/migration.md
       - Exports and sharing: user-guide/exports.md
       - Workspaces and recovery: DATA_MANAGEMENT.md
       - UI reference: USER_GUIDE.md
@@ -137,6 +147,7 @@ nav:
       - Newcomer walkthrough: development/getting-started.md
       - Architecture: architecture/overview.md
       - Contracts and persistence: architecture/contracts.md
+      - Migration architecture: architecture/migration.md
       - Subsystem code map: development/code-map.md
       - Complete source inventory: development/source-inventory.md
       - Internal API examples: development/internal-api.md

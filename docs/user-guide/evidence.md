@@ -13,6 +13,11 @@ Direction and selected nodes/relationships determine which files appear. Upstrea
 downstream views can show different evidence sets. Collapsed temporary steps retain
 their intermediate evidence chain.
 
+When the selected evidence cites more than one revision of a file, use **Cited source version**
+to switch between the original text and statements for each revision. **Download relevant sources**
+includes each cited revision. For files with multiple revisions, the ZIP groups copies under their
+content hashes.
+
 For dbt artifacts, inspect **evidence origin** and **JSON Pointer**. Decoded compiled
 SQL differs from original template text and raw JSON slices. Artifact-only imports
 cannot show original repository files that were not supplied.

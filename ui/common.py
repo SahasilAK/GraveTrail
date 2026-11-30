@@ -232,12 +232,21 @@ def source_viewer(store: Store, file_ids: list[str], key: str="source", evidence
     st.session_state[key + "_file"] = fid
     relevant = [e for e in evidence or [] if e.get("file_id") == fid]
     source_hash = relevant[0].get("source_hash") if relevant else None
-    source = store.file(fid, source_hash)
+    versions = list(dict.fromkeys(e.get("source_hash") for e in relevant))
+    if len(versions) > 1:
+        source_hash = st.selectbox("Cited source version", versions, format_func=lambda h: h or "Current source",
+                                   key=f"{key}_version_{scope}_{fid}")
+        relevant = [e for e in relevant if e.get("source_hash") == source_hash]
+    try:
+        source = store.file(fid, source_hash)
+    except (ValueError, OSError) as exc:
+        st.error(f"Could not read the cited source version: {exc}")
+        return
     appearance = VisualizationSettings.from_store(store, source["workspace_id"])
     st.caption(f'{source["relative_path"]} · {source["encoding"]} · {source["line_count"]} lines · {source["file_size"]:,} bytes')
     st.download_button("Download original file", lambda: store.original(fid, source_hash), source["file_name"], key=key + "_download", on_click="ignore", icon=":material/download:")
     if source_hash and source_hash != store.file(fid)["content_hash"]:
-        st.warning("Showing the original analyzed version. A newer file is pending analysis in the inventory.")
+        st.warning("Showing the cited version. The current inventory contains a different revision of this file.")
     text = source["raw_content"]
     needle = st.text_input("Find in source", key=key + "_find")
     if needle:

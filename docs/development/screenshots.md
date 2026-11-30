@@ -1,7 +1,8 @@
 # Screenshot and diagram recipes
 
-The refreshed workspace and graph captures use application commit `313587e`,
-the locked environment and a disposable home on loopback. The reference captures
+The Overview captures include the **Open Migration** card and use the locked environment
+and a disposable home on loopback. The other workspace and graph captures use application
+commit `313587e`. The reference captures
 for source evidence, exports, and dbt date from `1864dc8`. Use tracked sample data
 and exclude browser chrome. Preserve readable text and descriptive alt text.
 
@@ -16,8 +17,8 @@ public files `pipeline.sql` and `stream_insert.sql` from
 
 | Asset under `docs/assets/images/` | Reproduce the view |
 | --- | --- |
-| `gravetrail-overview-start.png` | Overview in an empty workspace with all three starting actions visible |
-| `gravetrail-workspace-dashboard.png` | Overview after static SQL sample analysis |
+| `gravetrail-overview-start.png` | Overview in an empty workspace with all four starting actions visible |
+| `gravetrail-workspace-dashboard.png` | Overview after static SQL sample analysis, with **Open Migration** under Workspace tools |
 | `gravetrail-source-import.png` | Sources → Import with the fixture ZIP loaded and **Databricks** selected |
 | `gravetrail-analysis-results.png` | Analysis → Run after **Analyze all files**, with AI unchecked |
 | `gravetrail-lineage-explorer.png` | Lineage, exact `stg.orders_clean`, upstream. Expand the table with **+**, fit, then select its header to highlight the column links |
@@ -31,6 +32,31 @@ The large tutorial also verifies `pub.all_kpis` at depth 30; the screenshot uses
 smaller branch so node names remain readable. Source snippets are public synthetic
 fixture data. Never capture credentials, personal absolute paths or private projects.
 Review each replaced image and update this table when controls/fixtures change.
+
+## Migration walkthrough
+
+Use a fresh **Order migration demo** workspace with the SQL and SAS files from
+[the migration example](../user-guide/migration.md#try-a-small-migration). Open the app on loopback
+and capture the application viewport at 1440 × 960 without browser chrome. Use app commit
+`5d00d91`, **Prepare AI conversion**, and a local provider profile. The walkthrough uses
+`qwen3.5-4b-super-coder` through LM Studio. Request content is limited to the synthetic example.
+
+| Asset under `docs/assets/images/` | Capture the view |
+| --- | --- |
+| `gravetrail-migration-setup.png` | Preflight with both retained files and the Databricks target. |
+| `gravetrail-migration-snowflake.png` | Current app, disposable **Snowflake migration demo** workspace with only the orders SQL file. Select Snowflake, database `ANALYTICS`, schema `MIGRATION`, then preview two models. No provider or warehouse access is needed. |
+| `gravetrail-migration-ai-disclosure.png` | Stage 1 with `orders_pipeline.sql` selected and the disclosure preview ready. |
+| `gravetrail-migration-ai-diff.png` | Stage 4 after source validation and optimization for `orders_pipeline.sql`. Show the two model diffs and proposed revision findings. |
+| `gravetrail-migration-review.png` | `accepted_orders` in **Review**, with **Show pinned source evidence** and **Annotated draft** selected. |
+| `gravetrail-migration-lineage.png` | **Migrated lineage** graph showing the SQL edge and the two SAS drafts. |
+| `gravetrail-migration-validation.png` | The external dbt artifact controls and configured `daily_order_totals` comparison, before importing observations. |
+| `gravetrail-migration-export.png` | **Pilot handoff** prepared for `daily_order_totals`, with `stg_orders` in the included models. |
+| `gravetrail-migration-walkthrough.mp4` | Show preflight, disclosure, comparison, optimization, diff, pinned SAS evidence, lineage, external validation and pilot preparation in that order. |
+
+Keep captures in a disposable folder. Add short captions in a margin below the UI and encode a
+web-ready H.264 MP4 with `yuv420p` and `+faststart`. Check each caption against the visible screen
+and verify the pilot ZIP contains both SQL models and the reconciliation template. Use no provider
+credentials or external validation artifacts in these captures.
 
 ## Lineage builder canvas
 

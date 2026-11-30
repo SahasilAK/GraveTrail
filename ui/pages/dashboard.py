@@ -3,10 +3,10 @@ from html import escape
 
 import streamlit as st
 
-from dataforge.ingestion import Importer, Limits
 from dataforge.lineage_builder import load_builder
-from dataforge.services import analyze
-from ui.common import ROOT, context, load_graph, title
+from dataforge.migration.service import projects
+from dataforge.services import run_sql_example
+from ui.common import context, load_graph, title
 from ui.lineage_navigation import focus_asset
 
 
@@ -18,32 +18,19 @@ def _page_button(label, page, icon, *, width="content"):
 def _run_sql_example(store, workspace):
     try:
         with st.spinner("Importing and analyzing the SQL example…", show_time=True):
-            archive = ROOT / "tests/sample_data/dataforge_sql_lineage_test_project.zip"
-            limits = Limits(max_file_bytes=int(store.setting(workspace, "max_file_mb", 20)) * 1024 * 1024,
-                            max_files=int(store.setting(workspace, "max_files", 10000)))
-            with store.lock:
-                if store.files(workspace):
-                    st.rerun()
-                report = Importer(store, workspace, limits=limits).zip(archive.read_bytes(), {".sql"}, sql_dialect="")
-                if report.diagnostics or not report.accepted:
-                    raise ValueError("The example import was incomplete. Review the workspace import limits.")
-                sample_ids = [source["file_id"] for source in store.files(workspace)]
-            analyze(store, workspace, sample_ids)
-            asset = next((a for a in store.assets(workspace) if a["name"] == "pub.all_kpis"), None)
-            if asset is None:
-                raise ValueError("Analysis did not find pub.all_kpis. Review the analysis diagnostics.")
+            asset = run_sql_example(store, workspace)
     except Exception as exc:
         st.error(f"Could not open the SQL example: {exc}")
         if store.files(workspace):
             _page_button("Continue in Analysis", "ui/pages/analysis.py", ":material/play_circle:")
     else:
-        focus_asset(st.session_state, workspace, asset["asset_id"], asset["name"])
-        st.session_state[f"graph_direction_{workspace}"] = "upstream"
-        st.session_state[f"graph_depth_{workspace}"] = 30
+        focus_asset(st.session_state, workspace, asset["asset_id"], asset["asset_name"])
+        st.session_state[f"graph_direction_{workspace}"] = asset["direction"]
+        st.session_state[f"graph_depth_{workspace}"] = asset["max_depth"]
         st.switch_page("ui/pages/explorer.py")
 
 
-title("Overview", "Build a lineage, trace your own sources, or try the SQL example.")
+title("Overview", "Trace your sources, design lineage, or prepare a dbt migration.")
 store, w = context()
 files = store.files(w)
 pending = sum(f["parsing_status"] == "pending" for f in files)
@@ -113,7 +100,7 @@ if files:
 
 st.subheader("Workspace tools" if files or (design and design.tables) else "Choose a starting point")
 with st.container(key="overview_actions"):
-    build, sources, trace = st.columns(3, gap="medium", border=True)
+    build, sources, trace, migration = st.columns(4, gap="medium", border=True)
     with build:
         st.subheader("Design a lineage", icon=":material/account_tree:")
         st.write("Lay out tables and connect their columns on a canvas.")
@@ -136,6 +123,21 @@ with st.container(key="overview_actions"):
             st.subheader("Analyze your sources", icon=":material/play_circle:")
             st.write("Process your inventory to build table and column lineage.")
             _page_button("Analyze files", "ui/pages/analysis.py", ":material/arrow_forward:", width="stretch")
+    with migration:
+        st.subheader("Migrate to dbt", icon=":material/conversion_path:")
+        existing = {row["id"]: row["name"] for row in projects(store, w)}
+        if existing:
+            selected = st.selectbox("Migration project", [*existing, ""], format_func=lambda p: existing.get(p, "New migration"),
+                                    key=f"overview_migration_{w}")
+            if st.button("Open Migration", icon=":material/arrow_forward:", type="primary", width="stretch"):
+                prefix = f"migration_{w}_"
+                st.session_state[prefix + "project"] = selected
+                for suffix in ("entry", "new", "open", "preflight"):
+                    st.session_state.pop(prefix + suffix, None)
+                st.switch_page("ui/pages/migration.py")
+        else:
+            st.write("Convert SQL, SAS, or dbt sources into a draft dbt project for Databricks or Snowflake.")
+            _page_button("Open Migration", "ui/pages/migration.py", ":material/arrow_forward:", width="stretch")
 
 if files:
     connected, health = st.columns([2, 1], gap="medium", border=True)

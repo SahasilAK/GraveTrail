@@ -4,14 +4,16 @@ import streamlit as st
 
 from dataforge.configuration import VisualizationSettings
 from dataforge.excel_exports import XLSX_MIME
-from dataforge.exports import graph_data, graph_html, path_rows, report_csv, source_bundle
+from dataforge.exports import evidence_versions, graph_data, graph_html, path_rows, report_csv, source_bundle
 from dataforge.graph_images import png_available
+from dataforge.migration.service import latest_run
 from dataforge.services import export_graph_image, export_lineage_excel
 from dataforge.transformations import final_column_names, table_column_links
 from ui.common import choose_asset, context, downloads, graph_view, load_graph, source_viewer, title
 from ui.dbt_sections import render_resources
 from ui.lineage_navigation import ALL_ASSETS, focus_asset, move_history, remember_view
 from ui.lineage_tree import render_tree
+from ui.migration_navigation import migration_link
 from ui.presentation import section
 
 title("Lineage", "Trace upstream inputs, downstream impact and the source evidence behind each relationship.")
@@ -46,6 +48,9 @@ if asset:
                   on_click=move_history, args=(st.session_state, w, -1))
         st.button("Forward", icon=":material/arrow_forward:", disabled=history["index"] >= len(history["entries"]) - 1,
                   on_click=move_history, args=(st.session_state, w, 1))
+        if committed := latest_run(store, w):
+            selection = [] if all_assets else [graph.nodes[asset].get("canonical_name", graph.nodes[asset]["name"])]
+            migration_link(w, "Migrate selection", analysis_run=committed, selected_outputs=selection)
         with st.popover('Export', icon=':material/download:'):
             st.caption('Entire filtered graph — fit all nodes in the current bounded result, independent of browser pan/zoom.')
             label = 'All filtered assets' if all_assets else focused.nodes[asset]['name']
@@ -74,7 +79,7 @@ if asset:
     if all_assets and view == "Tree":
         st.info("Choose an exact asset to explore its dependency tree.")
     if focused.truncated and not all_assets:
-        st.warning(f"Graph limited to {limit} assets. Reduce depth or focus another asset.")
+        st.warning(f"Partial graph. The view uses depth {depth} and an asset limit of {limit}. Check any missing asset metadata.")
     if focused.cycles():
         st.warning("Cyclic dependencies are present in this view. Tree expansion stops at repeated nodes.")
     evidence_direction = ("downstream" if active_tab == "Downstream dependencies" else "upstream") if view == "Tree" and not all_assets else direction
@@ -100,8 +105,9 @@ if asset:
         st.caption("Expand a table to see dashed links for column value flow.")
     rows = focused.lineage_rows()
     source_scope = "All assets" if all_assets else evidence_direction.capitalize() + " dependencies"
-    tree_focus = focused if all_assets else view_graph.focus(asset, evidence_direction, depth, limit)
+    tree_focus = focused if all_assets or evidence_direction == direction else view_graph.focus(asset, evidence_direction, depth, limit)
     evidence = [e for _, _, a in tree_focus.graph.edges(data=True) for e in a["evidence"]]
+    evidence.extend(e for e in tree_focus.unresolved_edges if e.get("file_id"))
     if selection and "edge" in selection:
         edge_list = list(focused.graph.edges(data=True))
         if 0 <= selection["edge"] < len(edge_list):
@@ -110,6 +116,7 @@ if asset:
     elif selection and selection.get("node") in focused.nodes:
         node = selection["node"]
         evidence = [e for s, t, a in focused.graph.edges(data=True) if node in {s, t} for e in a["evidence"]]
+        evidence.extend(e for e in focused.unresolved_edges if e.get("file_id") and node in {e["source_id"], e["target_id"]})
         source_scope = "Selected graph asset"
     if view == "Tree" and not all_assets:
         upstream, downstream = st.tabs(["Upstream dependencies", "Downstream dependencies"],
@@ -174,7 +181,7 @@ if asset:
             st.download_button("Download graph JSON", lambda: json.dumps(graph_data(focused, appearance), default=str, indent=2), "graph.json", "application/json")
             ids = list(dict.fromkeys(e["file_id"] for e in evidence))
             if ids:
-                st.download_button("Download relevant sources", lambda: source_bundle(store, ids, {e["file_id"]: e.get("source_hash") for e in evidence}), "sources.zip", "application/zip")
+                st.download_button("Download relevant sources", lambda: source_bundle(store, ids, evidence_versions(evidence)), "sources.zip", "application/zip")
     with right:
         st.subheader("Source evidence")
         st.caption("Source scope: " + source_scope)

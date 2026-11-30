@@ -29,8 +29,8 @@ Omit the option to inherit workspace rules. Pass an empty value to explicitly se
 
 ## Commands
 
-Verified against the registered interface on 2026-10-19: **103 executable command
-routes and 29 command groups**. Prefix every route below with `gravetrail`.
+Verified against the registered interface on 2026-11-20. The CLI has **118 executable command
+routes and 31 command groups**. Prefix every route below with `gravetrail`.
 Global options go before the route; command options go after it. An empty
 argument cell means no positional arguments, not that the command has no required
 options. **required** marks mandatory options; all commands accept `--help`.
@@ -74,21 +74,21 @@ The reference is checked against actual registrations by `tests/test_documentati
 | `cleanup workspace` | — | `--workspace`, `-w` **required**; `--dry-run`, `--no-dry-run`; `--preview`; `--confirm`; `--backup`, `--no-backup`; `--file-id` (repeatable); `--run-id`; `--help` |
 | `columns catalog` | `ASSET` | `--workspace`, `-w` **required**; `--help` |
 | `columns lineage` | `ASSET`, `COLUMN` | `--workspace`, `-w` **required**; `--direction`; `--status`; `--help` |
-| `columns usage` | `ASSET` | `--workspace`, `-w` **required**; `--column-query`; `--usage-type`; `--file-id`; `--group-by`; `--help` |
+| `columns usage` | `ASSET` | `--workspace`, `-w` **required**; `--column-query`; `--usage-type`; `--file-id`; `--group-by`; `--view`; `--help` |
 | `dictionary list` | — | `--workspace`, `-w` **required**; `--query`; `--help` |
 | `export download` | `ARTIFACT_ID`, `DESTINATION` | `--workspace`, `-w` **required**; `--help` |
-| `export graph` | `ASSET` | `--workspace`, `-w` **required**; `--format`; `--direction`; `--scale`; `--background`; `--title`; `--legend`, `--no-legend`; `--output`; `--help` |
+| `export graph` | `ASSET` | `--workspace`, `-w` **required**; `--format`; `--direction`; `--scale`; `--background`; `--title`; `--legend`, `--no-legend`; `--output`; `--all-assets`, `--no-all-assets`; `--help` |
 | `export lineage` | `ASSET` | `--workspace`, `-w` **required**; `--format`; `--direction`; `--help` |
 | `export paths` | `ASSET` | `--workspace`, `-w` **required**; `--format`; `--direction`; `--max-paths`; `--include-evidence`, `--no-include-evidence`; `--include-source-text`, `--no-include-source-text`; `--help` |
 | `export read` | `RESULT_ID` | `--workspace`, `-w` **required**; `--format`; `--binary`, `--no-binary`; `--offset`; `--length`; `--help` |
-| `export report` | — | `--workspace`, `-w` **required**; `--kind` **required**; `--format`; `--asset`; `--query`; `--before`; `--after`; `--record-id`; `--help` |
-| `export sources` | — | `--workspace`, `-w` **required**; `--asset`; `--file-id` (repeatable); `--direction`; `--help` |
+| `export report` | — | `--workspace`, `-w` **required**; `--kind` **required**; `--format`; `--asset`; `--query`; `--before`; `--after`; `--record-id`; `--column`; `--direction`; `--status`; `--all-assets`, `--no-all-assets`; `--edge-source`; `--edge-target`; `--help` |
+| `export sources` | — | `--workspace`, `-w` **required**; `--asset`; `--file-id` (repeatable); `--direction`; `--all-assets`, `--no-all-assets`; `--node-id`; `--edge-source`; `--edge-target`; `--version` (repeatable); `--help` |
 | `history archive` | `PREVIEW` | `--workspace`, `-w` **required**; `--confirm`; `--help` |
 | `history archives` | — | `--workspace`, `-w` **required**; `--help` |
 | `history preview` | — | `--workspace`, `-w` **required**; `--keep-runs`; `--keep-imports`; `--batch-size`; `--help` |
 | `history restore` | `ARCHIVE_ID` | `--workspace`, `-w` **required**; `--confirm`; `--help` |
 | `impact analyze` | `ASSET` | `--workspace`, `-w` **required**; `--help` |
-| `ingest` | `PATH` | `--workspace`, `-w` **required**; `--extensions`; `--sql-dialect`; `--background`, `--no-background`; `--source-kind`; `--dbt-mode`; `--artifact-path`; `--include-packages`, `--no-include-packages`; `--help` |
+| `ingest` | `PATH` | `--workspace`, `-w` **required**; `--extensions`; `--background`, `--no-background`; `--source-kind`; `--dbt-mode`; `--artifact-path` (repeatable); `--include-packages`, `--no-include-packages`; `--file` (repeatable); `--sql-dialect`; `--help` |
 | `dbt projects` | — | `--workspace`, `-w` **required**; `--help` |
 | `dbt resources` | — | `--workspace`, `-w` **required**; `--project-id`; `--resource-type`; `--help` |
 | `dbt resource` | `RESOURCE_ID` | `--workspace`, `-w` **required**; `--help` |
@@ -101,10 +101,10 @@ The reference is checked against actual registrations by `tests/test_documentati
 | `lineage analysis-report` | — | `--workspace`, `-w` **required**; `--run-id`; `--help` |
 | `lineage build` | — | `--workspace`, `-w`; `--force`, `--no-force`; `--file-id`; `--background`, `--no-background`; `--mode`; `--max-output-tokens-total`; `--output-share`; `--input-token-limit`; `--output-token-limit`; `--resume-run-id`; `--retry-unknown`, `--no-retry-unknown`; `--help` |
 | `lineage downstream` | `ASSET` | `--workspace`, `-w` **required**; `--help` |
-| `lineage graph` | `ASSET` | `--workspace`, `-w` **required**; `--direction`; `--view`; `--node-id`; `--edge-id`; `--help` |
+| `lineage graph` | `ASSET` | `--workspace`, `-w` **required**; `--direction`; `--view`; `--node-id`; `--edge-id`; `--all-assets`, `--no-all-assets`; `--help` |
 | `lineage paths` | `ASSET` | `--workspace`, `-w` **required**; `--direction`; `--max-paths`; `--help` |
 | `lineage preview` | — | `--workspace`, `-w`; `--mode`; `--file-id`; `--max-output-tokens-total`; `--output-share`; `--input-token-limit`; `--output-token-limit`; `--resume-run-id`; `--help` |
-| `lineage steps` | `ASSET` | `--workspace`, `-w` **required**; `--direction`; `--help` |
+| `lineage steps` | `ASSET` | `--workspace`, `-w` **required**; `--direction`; `--all-assets`, `--no-all-assets`; `--help` |
 | `lineage upstream` | `ASSET` | `--workspace`, `-w` **required**; `--help` |
 | `lineage validate` | — | `--workspace`, `-w` **required**; `--help` |
 | `maintenance backup` | — | `--help` |
@@ -114,16 +114,29 @@ The reference is checked against actual registrations by `tests/test_documentati
 | `maintenance inspect` | — | `--help` |
 | `maintenance restore` | `ARCHIVE`, `DESTINATION` | `--confirm`; `--help` |
 | `mcp` | — | `--transport`; `--host`; `--port`; `--public-url`; `--help` |
+| `migration ai-preview` | `PROJECT_ID` | `--workspace`, `-w` **required**; `--revision` **required**; `--profile` **required**; `--model` **required**; `--purpose` **required**; `--message`; `--dependencies`, `--no-dependencies`; `--offset`; `--help` |
+| `migration ai-request` | `PROJECT_ID` | `--workspace`, `-w` **required**; `--revision` **required**; `--profile` **required**; `--model` **required**; `--purpose` **required**; `--expected-pin` **required**; `--message`; `--dependencies`, `--no-dependencies`; `--help` |
+| `migration change` | `PROJECT_ID`, `OPERATION`, `ARGUMENTS` | `--workspace`, `-w` **required**; `--revision` **required**; `--help` |
+| `migration convert` | `PROJECT_ID` | `--workspace`, `-w` **required**; `--expected-revision`, `--revision` **required**; `--reconvert`, `--no-reconvert`; `--plan-only`, `--no-plan-only`; `--background`, `--no-background`; `--help` |
+| `migration create` | `NAME`, `SETUP` | `--workspace`, `-w` **required**; `--expected-pin` **required**; `--help` |
+| `migration edit-preview` | `PROJECT_ID`, `ARGUMENTS` | `--workspace`, `-w` **required**; `--revision` **required**; `--help` |
+| `migration export` | `PROJECT_ID` | `--workspace`, `-w` **required**; `--revision` **required**; `--reviewed`, `--no-reviewed`; `--image-format`; `--workbook`, `--no-workbook`; `--pilot`; `--destination`; `--include-sources`, `--no-include-sources`; `--help` |
+| `migration inspect` | `PROJECT_ID` | `--workspace`, `-w` **required**; `--revision`; `--view`; `--item`; `--anchor`; `--offset`; `--line`; `--finding`; `--limit`; `--cursor`; `--help` |
+| `migration stage-preview` | `PROJECT_ID`, `SOURCE_ID`, `STAGE` | `--workspace`, `-w` **required**; `--revision` **required**; `--profile` **required**; `--feedback`; `--static-reference`, `--no-static-reference`; `--offset`; `--help` |
+| `migration stage-run` | `PROJECT_ID`, `SOURCE_ID`, `STAGE` | `--workspace`, `-w` **required**; `--revision` **required**; `--profile` **required**; `--expected-pin` **required**; `--feedback`; `--static-reference`, `--no-static-reference`; `--background`, `--no-background`; `--help` |
+| `migration list` | — | `--workspace`, `-w` **required**; `--help` |
+| `migration preview` | `NAME`, `SETUP` | `--workspace`, `-w` **required**; `--help` |
+| `migration targets` | — | `--workspace`, `-w` **required**; `--help` |
 | `providers credentials status` | `PROFILE_ID` | `--workspace`, `-w` **required**; `--help` |
 | `providers get` | `PROFILE_ID` | `--workspace`, `-w` **required**; `--help` |
 | `providers list` | — | `--workspace`, `-w` **required**; `--help` |
-| `providers models` | `PROFILE_ID` | `--workspace`, `-w` **required**; `--credential-prompt`, `--no-credential-prompt`; `--help` |
+| `providers models` | `PROFILE_ID` | `--workspace`, `-w` **required**; `--draft`; `--credential-prompt`, `--no-credential-prompt`; `--help` |
 | `providers remove` | `PROFILE_ID` | `--workspace`, `-w` **required**; `--expected-revision` **required**; `--help` |
 | `providers routing get` | — | `--workspace`, `-w` **required**; `--help` |
 | `providers routing update` | `FILE` | `--workspace`, `-w` **required**; `--expected-revision` **required**; `--help` |
 | `providers save` | `FILE` | `--workspace`, `-w` **required**; `--expected-revision` **required**; `--profile-id`; `--help` |
-| `providers test` | `PROFILE_ID` | `--workspace`, `-w` **required**; `--credential-prompt`, `--no-credential-prompt`; `--help` |
-| `runs compare` | `BEFORE`, `AFTER` | `--workspace`, `-w` **required**; `--help` |
+| `providers test` | `PROFILE_ID` | `--workspace`, `-w` **required**; `--draft`; `--credential-prompt`, `--no-credential-prompt`; `--help` |
+| `runs compare` | `BEFORE`, `AFTER` | `--workspace`, `-w` **required**; `--edge-source`, `--edge-target`, `--help` |
 | `runs get` | `RUN_ID` | `--workspace`, `-w` **required**; `--help` |
 | `runs list` | — | `--workspace`, `-w` **required**; `--help` |
 | `runtime info` | — | `--workspace`; `--help` |
@@ -133,8 +146,8 @@ The reference is checked against actual registrations by `tests/test_documentati
 | `source download` | `FILE_ID`, `DESTINATION` | `--workspace`, `-w` **required**; `--content-hash`; `--help` |
 | `source list` | — | `--workspace`, `-w` **required**; `--query`; `--help` |
 | `source metadata` | `FILE_ID` | `--workspace`, `-w` **required**; `--help` |
-| `source search` | `QUERY` | `--workspace`, `-w` **required**; `--include-matches`, `--no-include-matches`; `--help` |
-| `source show` | — | `--workspace`, `-w` **required**; `--file-id`; `--statement-id`; `--operation-id`; `--start-line`; `--end-line`; `--full`, `--no-full`; `--help` |
+| `source search` | `QUERY` | `--workspace`, `-w` **required**; `--include-matches`, `--no-include-matches`; `--file-id`; `--content-hash`; `--help` |
+| `source show` | — | `--workspace`, `-w` **required**; `--file-id`; `--statement-id`; `--operation-id`; `--start-line`; `--end-line`; `--full`, `--no-full`; `--content-hash`; `--help` |
 | `staging clean` | `PREVIEW` | `--workspace`, `-w` **required**; `--confirm`; `--name` (repeatable); `--expired`, `--no-expired`; `--help` |
 | `staging preview` | — | `--workspace`, `-w` **required**; `--age-hours`; `--help` |
 | `staging recoveries` | — | `--workspace`, `-w` **required**; `--help` |
@@ -148,6 +161,28 @@ The reference is checked against actual registrations by `tests/test_documentati
 | `workspace reset` | — | `--workspace`, `-w` **required**; `--dry-run`, `--no-dry-run`; `--preview`; `--confirm`; `--backup`, `--no-backup`; `--file-id` (repeatable); `--run-id`; `--help` |
 | `workspace summary` | — | `--workspace`, `-w` **required**; `--help` |
 | `workspace update` | `NAME` | `--workspace`, `-w` **required**; `--description`; `--expected-revision`; `--help` |
+| `builder apply` | `DOCUMENT` | `--workspace`, `-w` **required**; `--revision` **required**; `--help` |
+| `builder delete-tables` | `TABLE_IDS...` | `--workspace`, `-w` **required**; `--revision` **required**; `--confirm`; `--help` |
+| `builder export` | — | `--workspace`, `-w` **required**; `--kind`; `--format`; `--work-id`; `--table-id` (repeatable); `--role`; `--output`; `--help` |
+| `builder import-schemas` | `PATHS...` | `--workspace`, `-w` **required**; `--expected-pin` **required**; `--dialect`; `--help` |
+| `builder import-work` | `NAME`, `DOCUMENT` | `--workspace`, `-w` **required**; `--help` |
+| `builder inspect` | — | `--workspace`, `-w` **required**; `--view`; `--work-id`; `--table-id`; `--help` |
+| `builder load-work` | `WORK_ID` | `--workspace`, `-w` **required**; `--revision` **required**; `--help` |
+| `builder preview-delete-tables` | `TABLE_IDS...` | `--workspace`, `-w` **required**; `--help` |
+| `builder preview-schemas` | `PATHS...` | `--workspace`, `-w` **required**; `--dialect`; `--help` |
+| `builder save-work` | — | `--workspace`, `-w` **required**; `--revision` **required**; `--name`; `--work-id`; `--clear`, `--no-clear`; `--help` |
+| `cleanup application` | — | `--dry-run`, `--no-dry-run`; `--preview`; `--confirm`; `--backup`, `--no-backup`; `--help` |
+| `cleanup cache` | — | `--dry-run`, `--no-dry-run`; `--preview`; `--confirm`; `--backup`, `--no-backup`; `--help` |
+| `cleanup orphans` | — | `--dry-run`, `--no-dry-run`; `--preview`; `--confirm`; `--backup`, `--no-backup`; `--help` |
+| `lineage analysis-attempt-content` | `RUN_ID`, `ATTEMPT_ID` | `--workspace`, `-w` **required**; `--kind`; `--offset`; `--length`; `--destination`; `--help` |
+| `lineage analysis-attempts` | `RUN_ID` | `--workspace`, `-w` **required**; `--offset`; `--help` |
+| `lineage analysis-runs` | — | `--workspace`, `-w` **required**; `--help` |
+| `providers credentials delete` | `PROFILE_ID` | `--workspace`, `-w` **required**; `--expected-revision` **required**; `--confirm` **required**; `--help` |
+| `providers credentials save` | `PROFILE_ID` | `--workspace`, `-w` **required**; `--expected-revision` **required**; `--help` |
+| `providers inspect-model` | `PROFILE_ID` | `--workspace`, `-w` **required**; `--draft`; `--model`; `--credential-prompt`, `--no-credential-prompt`; `--help` |
+| `providers reset-limits` | `PROFILE_ID` | `--workspace`, `-w` **required**; `--expected-revision` **required**; `--help` |
+| `source dialect` | `FILE_ID` | `--workspace`, `-w` **required**; `--dialect`; `--help` |
+| `workspace example` | — | `--workspace`, `-w` **required**; `--help` |
 <!-- cli-commands:end -->
 
 ### Command groups
@@ -177,6 +212,7 @@ Groups organize commands; use `gravetrail GROUP --help` to list their children.
 | `jobs` | Persisted job status and results. |
 | `lineage` | Build and query stored lineage. |
 | `maintenance` | Local database inspection, backup, checkpoint and safe restore. |
+| `migration` | Static conversion, revision-pinned review, scoped AI and dbt handoffs for Databricks or Snowflake. |
 | `providers` | Profiles, approved runtime references and explicit outbound tests. |
 | `providers credentials` | Status only; use --credential-prompt on a single operation for hidden input. |
 | `providers routing` | Default, five task routes and ordered fallbacks. |
@@ -187,6 +223,7 @@ Groups organize commands; use `gravetrail GROUP --help` to list their children.
 | `staging` | Local guarded stale staging cleanup/recovery; never automatic on CLI/MCP reads. |
 | `workspace` | List, create and summarize workspaces. |
 | `workspace config` | Safe configuration transfers into a new workspace. |
+| `builder` | Author, save and export workspace lineage designs. |
 <!-- cli-groups:end -->
 
 ### Global options
@@ -293,10 +330,10 @@ request/budget, 3 forbidden, 4 missing/ambiguous identity, 5 busy/timeout,
 
 Up to two jobs may run, one per workspace. Graph queries reject more than 20,000
 assets or 100,000 evidence edges. Journals and exports cap at 1,000 each (exports
-per workspace); archive completed local files when reached. No distributed worker,
-job cancellation or automatic job retry is introduced.
+per workspace). Archive completed local files when reached. Use `jobs cancel` where
+the job supports cooperative cancellation, including guided Migration stages.
 
-Parity discovery: `gravetrail capabilities` / `get_capabilities` enumerate all 48 IDs with implemented/policy-restricted status. Follow `next_cursor`. New independent launch flags: `--allow-config-write`, `--allow-llm`, repeatable `--allowed-llm-origin`, `--allowed-credential-ref`, `--allow-application-config`; `--allow-admin` is local CLI only and rejected by MCP. None is implied by `--allow-write`.
+Parity discovery: `gravetrail capabilities` / `get_capabilities` enumerate the [capability inventory](CLI_MCP_CAPABILITIES.md) with implemented or policy-restricted status. Follow `next_cursor`. Independent launch flags include `--allow-config-write`, `--allow-llm`, repeatable `--allowed-llm-origin`, `--allowed-credential-ref`, and `--allow-application-config`. `--allow-admin` is local CLI only. Grant each permission separately from `--allow-write`.
 
 Workspace preferences: `settings schema -w ID [--section parsing]`, `settings get parsing -w ID`, `settings update parsing patch.json -w ID --expected-revision REV`. Use the returned settings_revision; stale patches fail with conflict. `workspace update -w ID --name NAME --description TEXT --expected-revision REV`; `workspace config export -w ID` returns a configuration object; `workspace config import config.json` accepts that object (v1/v2). Mutations require write+config; imports require unrestricted scope. Privacy/access widening requires local --allow-admin. No analysis is triggered.
 
@@ -308,7 +345,9 @@ Reports: `runs list|get|compare BEFORE AFTER -w ID`, `ingestions list|get -w ID`
 
 Artifacts: `export graph ASSET --format html|json|svg|png`, `export paths ASSET --format csv|json|xlsx`, `export sources --asset ASSET` or repeated --file-id; `source download FILE DESTINATION [--content-hash HASH]`; `export report --kind KIND --format FORMAT` with --asset/--query/--before/--after; `ai results export RECORD`. All take -w ID. `export read ID --binary --offset N --length N` returns base64; `export download ID DESTINATION` reassembles/checks checksum and refuses existing destinations. Source-related creation and every read require source permission; backups are excluded.64MB/artifact,16KiB/chunk before encoding, further response-budget caps.
 
-Format allowlist: graph HTML/JSON/SVG/PNG; paths CSV/JSON/XLSX; source-bundle ZIP; original-source raw bytes; inventory/code-search CSV/JSON; dictionary/columns/impact CSV/JSON/HTML; run-comparison/ai-result JSON. Unsupported combinations fail. `lineage paths|steps|graph ASSET -w ID` returns bounded logical dependency data with depth/limit/cycle boundaries; graph --view nodes|edges|tree supports --node-id/--edge-id. `columns usage` supports --column-query/--usage-type/--file-id/--group-by none|file|usage_type. No runtime execution ordering claim.
+If a managed download fails before verification, the CLI removes the partial destination so the same path can be retried.
+
+Format allowlist: graph HTML/JSON/SVG/PNG; paths CSV/JSON/XLSX; source-bundle ZIP; original-source raw bytes; inventory/code-search CSV/JSON; dictionary/columns/impact CSV/JSON/HTML; run-comparison/relationship-impact/ai-result JSON. Unsupported combinations fail. `lineage paths|steps|graph ASSET -w ID` returns bounded logical dependency data with depth/limit/cycle boundaries; graph --view nodes|edges|tree supports --node-id/--edge-id. `columns usage` supports --column-query/--usage-type/--file-id/--group-by none|file|usage_type. No runtime execution ordering claim.
 
 Column transformation traces use the same scoped stored facts as the UI:
 
@@ -341,7 +380,7 @@ The response includes revision, counts, warnings, safe filename, MIME type and a
 ID, not workbook bytes. See [Excel workflow and limits](USER_GUIDE.md) for continuation,
 coverage and size/time behavior.
 
-Maintenance parity: `history preview --keep-runs N --keep-imports N --batch-size N -w ID`, `history archives -w ID`, `history archive PREVIEW.json -w ID --confirm NAME`, `history restore ARCHIVE_ID -w ID --confirm NAME`. `staging preview --age-hours 24 -w ID`, `staging clean PREVIEW.json -w ID --confirm NAME [--name UUID.tmp] [--expired]`, `staging recoveries|restore`. Save previews using global --output NEW_FILE; apply consumes that exact preview. Local mutations need --allow-write and unrestricted ownership; archive/clean create a recoverable whole-home backup before removal. General cleanup defaults to backup and refuses --no-backup. Specialized recovery journals remain separate from general undo. `maintenance backups` and `maintenance download BACKUP_ID NEW_DEST` require unrestricted --allow-application-config; backup/restore/checkpoint existing local guards remain. Shared cache/orphan/application apply remains UI-only.
+Maintenance parity: `history preview --keep-runs N --keep-imports N --batch-size N -w ID`, `history archives -w ID`, `history archive PREVIEW.json -w ID --confirm NAME`, `history restore ARCHIVE_ID -w ID --confirm NAME`. `staging preview --age-hours 24 -w ID`, `staging clean PREVIEW.json -w ID --confirm NAME [--name UUID.tmp] [--expired]`, `staging recoveries|restore`. Save previews using global --output NEW_FILE; apply consumes that exact preview. Local mutations need --allow-write and unrestricted ownership; archive/clean create a recoverable whole-home backup before removal. General cleanup defaults to backup and refuses --no-backup. Specialized recovery journals remain separate from general undo. `maintenance backups` and `maintenance download BACKUP_ID NEW_DEST` require unrestricted --allow-application-config. Shared parser cache, orphan blobs, and application reset have guarded local CLI commands under `cleanup`. The browser's live Streamlit memory cache is session-specific.
 
 Application/runtime: `application theme list|get|apply NAME`, `application logging get|update LEVEL`, `runtime info`, `agent inspect -w ID [--tool-name NAME]`, `agent client-config -w ID --client codex|claude --transport stdio|streamable-http`, `agent self-test -w ID`. Application mutations need --allow-write --allow-config-write --allow-application-config with unrestricted workspace scope. Theme path is startup-selected DATAFORGE_THEME_CONFIG or source-checkout .streamlit/config.toml; installed UI selects its home copy. Theme reads report configured/detected state, loaded=null, reload_required=true; never restart another owner. Logging is persisted per home. Self-test runs the actual in-process handler; external transport/client tests remain separate.
 
@@ -382,3 +421,134 @@ Build and preview accept `--output-share` (10–50, default 30 for new runs),
 the same precedence and model clamps as the UI; omitted fields preserve pinned
 resume choices. `--resume-run-id` also retries unresolved work from an explicitly
 incomplete committed run, reusing successes without resetting cumulative spending.
+
+## Source, graph and Builder workflows
+
+Use `workspace example -w WORKSPACE_ID` to import and statically analyze the bundled SQL
+example in a workspace with an empty source inventory. The result supplies the asset ID
+and graph depth used by the Overview page.
+To import individual files, pass the first path to `ingest` and add more paths with
+`--file`. Files must be under an allowed root.
+
+Use `lineage graph` and `lineage steps` with `--all-assets` for a whole-workspace view.
+The same scope is available in `export graph`, `export sources`, and `export report --kind
+lineage-steps`. To export a column trace, use `export report --kind column-lineage --asset
+ASSET --column COLUMN --format json` or use CSV. For a historical source version, supply
+its retained hash to `source show --content-hash HASH`.
+
+- Search a single source file with `source search TEXT -w ID --file-id FILE`. Add
+  `--content-hash HASH` for a retained version. File-scoped searches return exact matching line
+  numbers and excerpts, including for a selected CSV file.
+- Export Explorer evidence with `export sources -w ID --all-assets --node-id ASSET_ID` or use
+  `--edge-source SOURCE_ID --edge-target TARGET_ID` for one visible relationship. An exact
+  `--asset` can replace `--all-assets` to use a focused graph. For an explicit file selection,
+  repeat `--version FILE_ID=HASH` alongside `--file-id FILE_ID` to package retained versions.
+- Create a JSON download of a changed relationship with `export report -w ID --kind
+  relationship-impact --before RUN_A --after RUN_B --edge-source SOURCE_ID --edge-target TARGET_ID`.
+  The artifact is bounded by `--max-items`. Retrieve it with `export download`.
+Use `lineage graph --view columns` for final column names or `--view column-links`
+for the column links visible in the selected graph. `columns usage --view used` and
+`--view unused` list column names with the same coverage rules as the Columns page.
+
+Use `lineage analysis-runs` and `lineage analysis-attempts RUN_ID` to find saved AI requests.
+`lineage analysis-attempt-content RUN_ID ATTEMPT_ID --kind input` retrieves the corresponding
+evidence. Use `output`, `decoded`, or `diagnostics` for the other retained views and follow
+`next_offset` for larger results. Use `--destination FILE` to download the retained text to
+a new file. Evidence reads require workspace source access.
+
+Use `builder inspect` to obtain the current revision, table IDs, links, and named work.
+Export editable JSON with `builder export --format json --output DESIGN.json`, edit
+it, and use `builder apply DESIGN.json --revision REVISION` with an allowed import root.
+Use the same document format for table, column, layout, and relationship edits.
+`builder save-work` can update a named snapshot or save and clear the canvas.
+`builder load-work` restores a selected snapshot. Use `builder preview-schemas` before
+`builder import-schemas`; the preview pin binds the files to the current design.
+Use `source dialect FILE_ID --dialect DIALECT` to change a retained SQL file's parsing
+override. Omit `--dialect` to inherit the workspace setting.
+
+Saved credential changes and destructive shared-storage cleanup have local-admin CLI
+routes. Use a preview and the required confirmation for cleanup. Provider tests can use a
+saved profile or an unsaved `--draft` profile file. Use an approved reference or the
+hidden credential prompt when a provider requires a key.
+`providers reset-limits` applies the UI's automatic recommendations to a saved profile
+at the expected revision.
+Clear a profile's default, task, and fallback assignments before removing it.
+Project Lineage has its own task assignment in both the UI and automation.
+
+<span id="static-dbt-migration"></span>
+
+## dbt migration
+
+Watch the [app walkthrough](user-guide/migration.md#watch-the-workflow) to see the same project
+setup, source findings, lineage and pilot that the CLI exposes.
+
+Run `gravetrail migration targets -w ID` to find target profiles, the latest committed analysis,
+and the current Lineage Builder revision and table IDs. Run `migration list -w ID` to find project
+and revision IDs. The setup file supports the same target and source fields as the
+[MCP migration tools](MCP_INTEGRATION.md#migration-tools). For example, `setup.json` can contain
+`{"analysis_run":"latest","selected_outputs":["mart.sales"],"catalog":"main","schema":"migration"}`.
+For Snowflake, use `{"warehouse":"snowflake","catalog":"ANALYTICS","schema":"MIGRATION"}`.
+The setup field `catalog` supplies the Snowflake database. `migration targets` lists both profiles.
+
+```bash
+gravetrail --json migration preview "Sales pilot" setup.json -w WORKSPACE_ID
+gravetrail --json --allow-write migration create "Sales pilot" setup.json -w WORKSPACE_ID --expected-pin SETUP_PIN
+gravetrail --json --allow-write migration convert PROJECT_ID -w WORKSPACE_ID --revision REVISION_ID --plan-only
+gravetrail --json migration inspect PROJECT_ID -w WORKSPACE_ID --view findings
+gravetrail --json migration inspect PROJECT_ID -w WORKSPACE_ID --view artifact --item MODEL --anchor annotated
+```
+
+Omit `--plan-only` to run offline static conversion. Add `--background` to obtain a job ID
+for `jobs status --wait` or `jobs cancel`. Add `--reconvert` to regenerate a static draft
+from pinned sources. Inspect `history` or use `change ...
+restore` to return to a prior revision. The inspection views include mappings, schemas, original and
+migrated lineage, validation, reconciliation templates, review comments and lessons. Use `--cursor`
+for result pages and `--offset` for artifact text. Use `--view pilot --item MODEL,OTHER_MODEL` to
+preview a reviewed pilot's dependency closure.
+
+Use `migration edit-preview PROJECT_ID EDIT.json -w ID --revision REVISION` to see manual or
+ordered SAS diffs, or to review a returned AI proposal. Apply with `migration change PROJECT_ID
+apply APPLY.json -w ID --revision REVISION` and include the exact previewed `proposal` and its
+pin as `expected_pin`. Other `change` operations accept the same JSON arguments listed in the
+[migration operation table](MCP_INTEGRATION.md#migration-tools), including schema and mapping
+imports, review decisions, external dbt/reconciliation evidence, comments and approved lessons.
+For evidence paths, grant the enclosing directory with `--allowed-root`.
+
+Use `migration ai-preview` with `--profile`, repeatable `--model`, `--purpose`, and the message.
+Review the full disclosure, following its offset continuation if needed. Send the same request
+through `migration ai-request --expected-pin` with launch network, write, origin and credential
+grants. Workspace source and provider privacy settings also apply.
+
+### Guided AI migration
+
+Use `migration convert --plan-only` when starting the project. The returned revision is the
+base for requests and changes. Run
+`migration inspect --view workflow` for source IDs. For each source, preview and run the stages
+`convert`, `validate`, and `optimize` using `migration stage-preview` and `migration stage-run`.
+Pass the same options and the preview's `--expected-pin` for each request. `--static-reference`
+adds an offline draft during conversion. Provider dispatch uses the same launch and workspace
+permissions as `ai-request`. For a saved local LM Studio profile:
+
+```bash
+gravetrail --home ./automation-data --json migration stage-preview PROJECT_ID SOURCE_ID convert -w WORKSPACE_ID --revision REVISION_ID --profile PROFILE_ID
+gravetrail --home ./automation-data --json --allow-write --allow-llm --allowed-llm-origin http://127.0.0.1:1997 migration stage-run PROJECT_ID SOURCE_ID convert -w WORKSPACE_ID --revision REVISION_ID --profile PROFILE_ID --expected-pin STAGE_PIN
+```
+
+Use the origin of your saved profile. Add an approved credential reference grant if the profile
+requires one. Use `change skip_optimization` with `source_id` to
+continue without optimization. Inspect `--view workflow --item SOURCE_ID` for the saved diff
+and its pin. Apply it with `change apply_source_draft` and JSON containing `source_id` and
+`expected_pin`. Use `--feedback` on a new conversion pass to iterate on the staged draft.
+Use `stage-run --background` for a cancellable job. Check `jobs status` and preview the next
+part after a partial result or an interruption. Completed stage parts are saved with the
+project. Use `--view lineage_comparison` for missing or extra lineage
+edges, and `--line` or `--finding` in the artifact view to start at the relevant evidence.
+To preview source mapping changes, pass `mapping_csv` or `mapping_path` to `edit-preview`.
+
+### Export a migration
+
+Use `migration export PROJECT_ID -w ID --revision REVISION --destination project.zip` for a
+checksummed ZIP at a new local path. Add `--reviewed`, repeatable `--pilot MODEL`,
+`--image-format svg|png`, `--workbook`, or `--include-sources`. Source evidence needs source access at creation and
+download. Conversion and inspection are static. Run warehouse and dbt checks externally and
+import their evidence against the exact handoff revision.

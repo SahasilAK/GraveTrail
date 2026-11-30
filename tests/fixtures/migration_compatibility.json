@@ -1,0 +1,11 @@
+{
+  "profile": "dbt-core-1.12.5-databricks-1.12.8",
+  "requirements": {
+    "dbt-core": {"version": "1.12.5", "release": "https://pypi.org/project/dbt-core/1.12.5/"},
+    "dbt-databricks": {"version": "1.12.8", "release": "https://pypi.org/project/dbt-databricks/1.12.8/"}
+  },
+  "project_config_version": 2,
+  "materializations": ["table", "view", "ephemeral"],
+  "qualification": "static",
+  "runtime_equivalence": "not_evaluated"
+}

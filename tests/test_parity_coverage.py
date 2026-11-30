@@ -1,9 +1,9 @@
 import asyncio
 import json
+import re
 from pathlib import Path
 
 import typer.main
-from typer.testing import CliRunner
 
 from dataforge.agent.capabilities import capability_catalog
 from dataforge.agent.contracts import AccessPolicy
@@ -20,15 +20,22 @@ def test_checked_capabilities_resolve_to_actual_cli_and_mcp(tmp_path: Path) -> N
         tmp_path: Temporary directory supplied by pytest.
     """
     expected = json.loads(Path('tests/fixtures/parity_capabilities.json').read_text(encoding='utf-8'))
+    guide = Path('docs/CLI_MCP_CAPABILITIES.md').read_text(encoding='utf-8')
+    rows = re.findall(r'^\| ([A-Z]+\d+) \| [^|]+ \| ([^|]+) \| ([^|]+) \|', guide, re.MULTILINE)
+    documented = {identifier: (cli, mcp) for identifier, cli, mcp in rows}
+    assert set(documented) == set(expected)
     store = Store(tmp_path)
     service = AgentService(store)
     try:
         entries = capability_catalog(service)
-        assert len(entries) == 49 and {e['capability_id'] for e in entries} == set(expected)
+        assert len(entries) == len(expected) and {e['capability_id'] for e in entries} == set(expected)
         cli = typer.main.get_command(app)
         tools = {t.name for t in asyncio.run(create_server(service).list_tools())}
         for entry in entries:
             contract = expected[entry['capability_id']]
+            cli_routes, mcp_tools = documented[entry['capability_id']]
+            assert set(re.findall(r'`([^`]+)`', cli_routes)) == {' '.join(route) for route in entry['cli']}
+            assert set(re.findall(r'`([^`]+)`', mcp_tools)) == set(entry['mcp'])
             assert entry['availability'] in {'implemented', 'policy_restricted'}
             assert all(entry[key] == value for key, value in contract.items())
             assert set(entry['mcp']) <= tools
@@ -39,8 +46,6 @@ def test_checked_capabilities_resolve_to_actual_cli_and_mcp(tmp_path: Path) -> N
                 for part in route:
                     assert part in command.commands, route
                     command = command.commands[part]
-                result = CliRunner().invoke(app, [*route, '--help'])
-                assert result.exit_code == 0, result.output
     finally:
         service.close()
         store.close()

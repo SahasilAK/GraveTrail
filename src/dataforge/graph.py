@@ -122,16 +122,17 @@ class LineageGraph:
         if evidence_limit is not None and evidence_count > evidence_limit:
             raise ValueError('Temporary-stage evidence limit exceeded; include temporary stages or narrow workspace')
         graph = self.graph.copy()
+        edge_count = graph.number_of_edges()
+        protected = set(keep)
+        for edge in self.unresolved_edges:
+            protected.update((edge['source_id'], edge['target_id']))
         for node, attrs in list(graph.nodes(data=True)):
-            if not attrs.get("temporary") or node in keep:
-                continue
-            if any(node in (e['source_id'], e['target_id']) for e in self.unresolved_edges):
-                # Retain the exact location of uncertainty even with parallel accepted support.
+            if not attrs.get("temporary") or node in protected:
                 continue
             inputs, outputs = list(graph.predecessors(node)), list(graph.successors(node))
             if not inputs or not outputs or graph.has_edge(node, node):
                 continue
-            if len(inputs) * len(outputs) + graph.number_of_edges() > edge_limit:
+            if len(inputs) * len(outputs) + edge_count > edge_limit:
                 continue
             # Parallel routes cannot become an apparently sequential list of intermediates.
             if preserve_paths and any(graph.has_edge(source, target) for source in inputs for target in outputs):
@@ -149,12 +150,16 @@ class LineageGraph:
                     if source == node or target == node:
                         continue
                     left, right = graph[source][node], graph[node][target]
-                    existing = graph[source][target] if graph.has_edge(source, target) else {}
+                    existing = graph.get_edge_data(source, target)
+                    if existing is None:
+                        edge_count += 1
+                        existing = {}
                     evidence = {e["edge_id"]: e for e in [*existing.get("evidence", []), *left["evidence"], *right["evidence"]]}
                     intermediate = list(dict.fromkeys([*existing.get("intermediates", []),
                         *left.get("intermediates", []), asset_label(attrs), *right.get("intermediates", [])]))
                     graph.add_edge(source, target, evidence=list(evidence.values()), intermediates=intermediate)
             graph.remove_node(node)
+            edge_count -= len(inputs) + len(outputs)
         return self._from_graph(graph, self.truncated)
 
     def lineage_rows(self) -> list[dict[str, Any]]:

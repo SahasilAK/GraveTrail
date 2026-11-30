@@ -25,3 +25,22 @@ Optional [AI](../AI_ANALYSIS.md) independently extracts inferred facts for one s
 SQL, SAS or dbt family. Current builds have no parser-comparison, parallel-request or
 execution-window controls. Read [coverage](../concepts/evidence-and-coverage.md) before
 relying on either analysis workflow.
+
+### Trace a changed relationship
+
+In **Analysis → History**, select two completed runs and choose **Trace a changed relationship**.
+An added edge uses the comparison run. A removed edge uses the baseline. The target has distance
+zero. Each additional step follows a downstream relationship recorded in that same snapshot.
+The report measures potential impact from stored dependencies. Changes inside an expression can
+leave those dependencies unchanged.
+
+The table checks migration projects pinned to either compared run. A match requires the asset ID
+in the project's run and an unambiguous output name recorded for the model's producing file.
+Older snapshots can recover names from a
+migration pin or show asset IDs. An empty model list means there was no confirmed match.
+Choose **Open affected migration** to review a matching project. Download the JSON for asset IDs,
+project IDs and the migration revisions shown in the report.
+
+For automation, pass the two asset IDs from a changed edge to `runs compare` using
+`--edge-source` and `--edge-target`, or to `compare_analysis_runs` using `edge_source` and
+`edge_target`. Impact details require workspace source access. Follow `next_cursor` for additional rows.

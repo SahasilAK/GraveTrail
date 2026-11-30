@@ -19,7 +19,8 @@ hide:
 
 GraveTrail helps data engineers, analysts and architects understand SQL, SAS and
 dbt projects. Turn source code and supported project artifacts into explorable
-lineage, dependency relationships and the source evidence behind them.
+lineage, dependency relationships and the source evidence behind them. Use
+[Migration](#migrate-to-dbt) to convert retained sources into a dbt project for Databricks or Snowflake.
 
 <nav class="gt-hero-actions" aria-label="Get started and GitHub" markdown>
 
@@ -45,6 +46,25 @@ Local static analysis. No AI account required. Imported code is never executed.
 </video>
 
 <figcaption>Run the bundled SQL example and follow the upstream tables for <code>pub.all_kpis</code>. Expand <code>stg.orders_clean</code> to see its incoming column links, then trace <code>amount</code> in Columns and open the SQL expression that casts it.</figcaption>
+</figure>
+
+<a id="migrate-to-dbt-on-databricks"></a>
+
+## Migrate to dbt
+
+Open **Engineering → Migration** to convert retained SQL, SAS or dbt sources for Databricks or Snowflake.
+The guided AI workflow saves progress by source file, compares drafts against the original
+logic and lets an engineer review each diff before applying it. Inspect unresolved source lines,
+trace dependencies and export a dbt pilot. Warehouse checks run separately in your environment.
+
+[Watch the migration walkthrough](user-guide/migration.md#watch-the-workflow){ .md-button }
+[Set up a Snowflake migration](user-guide/migration.md#set-up-snowflake){ .md-button }
+
+<figure class="gt-product" markdown>
+
+![Migration review with the original SAS routing step pinned beside the annotated dbt draft](assets/images/gravetrail-migration-review.png)
+
+<figcaption>The review finding asks an engineer to confirm which branch receives a missing order amount.</figcaption>
 </figure>
 
 ## Begin with the question in front of you
@@ -153,7 +173,7 @@ controls and examples shown here.
   </a>
   <a class="gt-guide-card" href="integrations/">
     <span class="gt-guide-title">CLI and MCP</span>
-    <span class="gt-guide-description">Connect your tools and automate lineage workflows.</span>
+    <span class="gt-guide-description">Automate lineage, design and dbt migration workflows.</span>
     <span class="gt-guide-arrow" aria-hidden="true">→</span>
   </a>
   <a class="gt-guide-card" href="development/">
