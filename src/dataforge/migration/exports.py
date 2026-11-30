@@ -118,15 +118,9 @@ def build_bundle(project, revision, details, reviewed, image_format=None, workbo
         **({"flags": {"require_generic_test_arguments_property": True}} if not target.core_version.startswith("1.10.") else {}),
     }))
     write("profiles.yml.example", _yaml({
-        project_name: {"target": "migration", "outputs": {"migration": {
-            "type": target.dialect, "catalog": project["snapshot"]["catalog"],
-            "schema": project["snapshot"]["schema"], "threads": 4,
-            "host": "{{ env_var('DATABRICKS_HOST') }}",
-            "http_path": "{{ env_var('DATABRICKS_HTTP_PATH') }}",
-            "token": "{{ env_var('DATABRICKS_TOKEN') }}",
-        }}},
+        project_name: {"target": "migration", "outputs": {"migration": target.profile_output(project["snapshot"])}},
     }))
-    write("requirements.txt", f"dbt-core=={target.core_version}\ndbt-databricks=={target.adapter_version}\n")
+    write("requirements.txt", f"dbt-core=={target.core_version}\ndbt-{target.dialect}=={target.adapter_version}\n")
     regions = {row["id"]: row for row in plan["regions"]}
     sources = {row["id"]: row for row in project["snapshot"]["sources"]}
     models, mappings, assumptions = [], [], []
@@ -199,6 +193,7 @@ def build_bundle(project, revision, details, reviewed, image_format=None, workbo
                 write(path, content_sql)
                 layout = active_layouts[model]
                 columns = {column: {"name": _literal(column), "data_type": fact["target_type"],
+                                   **({"quote": True} if fact.get("quoted") else {}),
                                    "meta": {"migration_type_provenance": fact["provenance"]}}
                            for column, fact in layout.items()}
                 confirmed = rules.get(model, {}) if model not in stale_rules else {}

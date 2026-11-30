@@ -44,6 +44,7 @@ and capture the application viewport at 1440 × 960 without browser chrome. Use 
 | Asset under `docs/assets/images/` | Capture the view |
 | --- | --- |
 | `gravetrail-migration-setup.png` | Preflight with both retained files and the Databricks target. |
+| `gravetrail-migration-snowflake.png` | Current app, disposable **Snowflake migration demo** workspace with only the orders SQL file. Select Snowflake, database `ANALYTICS`, schema `MIGRATION`, then preview two models. No provider or warehouse access is needed. |
 | `gravetrail-migration-ai-disclosure.png` | Stage 1 with `orders_pipeline.sql` selected and the disclosure preview ready. |
 | `gravetrail-migration-ai-diff.png` | Stage 4 after source validation and optimization for `orders_pipeline.sql`. Show the two model diffs and proposed revision findings. |
 | `gravetrail-migration-review.png` | `accepted_orders` in **Review**, with **Show pinned source evidence** and **Annotated draft** selected. |

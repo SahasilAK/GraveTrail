@@ -10,6 +10,7 @@ from io import BytesIO
 
 import httpx
 import pytest
+import yaml
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 from typer.testing import CliRunner
@@ -32,7 +33,8 @@ def test_cli_migration_is_reviewable_and_exportable_over_mcp(tmp_path, monkeypat
         Importer(store, w).files([("pipeline.sql", b"CREATE VIEW first AS SELECT 1 AS id;\nCREATE VIEW second AS\nSELECT id FROM first;")],
                                  {".sql"})
     setup = tmp_path / "setup.json"
-    setup.write_text(json.dumps({"schema": "review"}), encoding="utf-8")
+    settings = {"warehouse": "snowflake", "catalog": "ANALYTICS", "schema": "REVIEW"}
+    setup.write_text(json.dumps(settings), encoding="utf-8")
     runner = CliRunner()
     prefix = ["--home", str(home), "--json", "--allow-write", "migration"]
 
@@ -67,6 +69,10 @@ def test_cli_migration_is_reviewable_and_exportable_over_mcp(tmp_path, monkeypat
                                 return result.structuredContent
 
                             scope = {"project_id": pid, "revision_id": base}
+                            targets = await call("list_migration_targets")
+                            assert targets["warehouses"]["snowflake"]["namespace_label"] == "database"
+                            mcp_preview = await call("preview_migration_project", name="Pilot", setup=settings)
+                            assert mcp_preview["pin"] == preview["pin"]
                             edges = await call("inspect_migration_revision", **scope, view="lineage")
                             assert [(row["source"], row["target"]) for row in edges["items"]] == [("first", "second")]
                             artifact = await call("inspect_migration_revision", **scope, view="artifact", item="second", anchor="source")
@@ -97,6 +103,12 @@ def test_cli_migration_is_reviewable_and_exportable_over_mcp(tmp_path, monkeypat
                             assert hashlib.sha256(payload).hexdigest() == export["sha256"]
                             with zipfile.ZipFile(BytesIO(payload)) as bundle:
                                 assert b"SELECT 2 AS id" in bundle.read("review/first.sql.txt")
+                                profile, = yaml.safe_load(bundle.read("profiles.yml.example")).values()
+                                output = profile["outputs"]["migration"]
+                                assert output["type"] == "snowflake" and output["database"] == "ANALYTICS"
+                                assert output["warehouse"] == "{{ env_var('SNOWFLAKE_WAREHOUSE') }}"
+                                assert "http_path" not in output and "catalog" not in output
+                                assert b"dbt-snowflake==1.12.5" in bundle.read("requirements.txt")
                             store.set_setting(w, "agent_access", {"allow_source": False})
                             denied = await call("get_export", artifact_id=export["artifact_id"])
                             assert denied["error"]["code"] == "forbidden"
@@ -163,8 +175,10 @@ def test_file_guided_ai_migration_keeps_both_outputs_and_requires_review(tmp_pat
         store.execute("INSERT INTO llm_profiles VALUES (?,?,?,?)", ["local", w, "Local", profile.model_dump_json()])
         policy = AccessPolicy(allow_write=True, workspaces=(w,), allow_llm=True, allowed_llm_origins=(profile.base_url,))
         with closing(AgentService(store, policy)) as agent:
-            plan = agent.call("migration_preview", w, name="Guided", setup={})
-            project = agent.call("migration_create", w, name="Guided", setup={}, expected_pin=plan["pin"])
+            warehouse = "snowflake" if optimization_finish == "length" else "databricks"
+            settings = {"warehouse": warehouse}
+            plan = agent.call("migration_preview", w, name="Guided", setup=settings)
+            project = agent.call("migration_create", w, name="Guided", setup=settings, expected_pin=plan["pin"])
             pid = project["id"]
             job = agent.call("migration_convert", w, project_id=pid, expected_revision=project["revision"], plan_only=True)
             agent.jobs.wait(job["job_id"], w)
@@ -178,7 +192,10 @@ def test_file_guided_ai_migration_keeps_both_outputs_and_requires_review(tmp_pat
             response = {}
 
             def transport(request):
-                disclosure = json.loads(json.loads(request.content)["messages"][-1]["content"])
+                messages = json.loads(request.content)["messages"]
+                assert f"Target warehouse: {warehouse.title()}" in messages[0]["content"]
+                disclosure = json.loads(messages[-1]["content"])
+                assert disclosure["target"]["warehouse"] == warehouse
                 disclosures.append(disclosure)
                 return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(response)},
                     "finish_reason": optimization_finish if disclosure["source_file"]["stage"] == "optimize" else "stop"}]})

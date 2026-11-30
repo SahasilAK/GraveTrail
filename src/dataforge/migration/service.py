@@ -630,7 +630,7 @@ def revise_schemas(store, workspace, project_id, expected_revision, settings):
         for value in (*settings.get("types", {}).values(),
                       *(value for table in settings.get("input_types", {}).values() for value in table.values())):
             if not target.map_type(value):
-                raise ValueError("Use a supported Databricks type")
+                raise ValueError(f"Use a supported {target.label} type")
         for key, row in settings.get("source_mappings", {}).items():
             if (key not in base["plan"]["physical"] or not isinstance(row, dict)
                     or set(row) != {"catalog", "schema", "identifier"}
@@ -652,7 +652,7 @@ def revise_schemas(store, workspace, project_id, expected_revision, settings):
 
 
 def configure_validation(store, workspace, project_id, expected_revision, model, values, merge_keys=None):
-    """Publish confirmed validation rules and an optional Databricks merge materialization."""
+    """Publish confirmed validation rules and an optional incremental merge materialization."""
     with store.transaction():
         project, base = load(store, workspace, project_id, expected_revision)
         details = report(project, base)
@@ -673,7 +673,7 @@ def configure_validation(store, workspace, project_id, expected_revision, model,
             if keys:
                 config = engine.inspect_sql(base["files"][model]["sql"], warehouse(project["snapshot"]).dialect)[3] or {}
                 if "materialized" in config:
-                    raise ValueError("Remove the inline materialization through a reviewed SQL edit before configuring Delta merge")
+                    raise ValueError("Remove the inline materialization through a reviewed SQL edit before configuring incremental merge")
             incremental = dict(settings.get("incremental", {}))
             if keys:
                 incremental[model] = keys

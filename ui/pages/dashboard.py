@@ -136,7 +136,7 @@ with st.container(key="overview_actions"):
                     st.session_state.pop(prefix + suffix, None)
                 st.switch_page("ui/pages/migration.py")
         else:
-            st.write("Convert SQL, SAS, or dbt sources into a draft dbt project for Databricks.")
+            st.write("Convert SQL, SAS, or dbt sources into a draft dbt project for Databricks or Snowflake.")
             _page_button("Open Migration", "ui/pages/migration.py", ":material/arrow_forward:", width="stretch")
 
 if files:

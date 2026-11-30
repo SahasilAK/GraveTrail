@@ -1,4 +1,4 @@
-# Migrate to dbt on Databricks
+# Migrate to dbt
 
 Choose **Open Migration** on Overview or **Engineering → Migration** to create a workspace project
 from retained sources. **Create migration** on Analysis pins the latest committed analysis.
@@ -18,7 +18,7 @@ The guided workflow also runs through [the CLI](../CLI_GUIDE.md#guided-ai-migrat
   <a href="../../assets/images/gravetrail-migration-walkthrough.mp4">Download the migration walkthrough</a>
 </video>
 
-<figcaption>Captioned walkthrough of the guided workflow using synthetic orders. The app reviews two SQL outputs from one file and retains unresolved SAS work for inspection.</figcaption>
+<figcaption>Databricks walkthrough using synthetic orders. The app reviews two SQL outputs from one file and retains unresolved SAS work for inspection. Snowflake follows the same stages with its own target settings and dbt bundle.</figcaption>
 </figure>
 
 [Follow the walkthrough step by step](#try-a-small-migration). The written instructions cover the same
@@ -26,16 +26,41 @@ controls, including offline conversion as an alternative.
 
 ## Set up a project
 
-Choose dbt and Databricks, confirm the target catalog and schema, and preview the migration.
-Read admission, planned outputs and findings before creating the project. Databricks is the
-enabled warehouse. Configure a provider in **Connections & AI → Providers & routing**, then choose
+Choose **Databricks** or **Snowflake** in the warehouse picker. Confirm the target catalog or
+database and schema, then preview the migration. The warehouse and compatibility profile are
+pinned when you create the project. Read admission, planned outputs and findings before creating it.
+Configure a provider in **Connections & AI → Providers & routing**, then choose
 **Prepare AI conversion**. Preparation maps the pinned source files and dependencies locally. In
 **AI conversion**, select a file and provider. A source file can contribute several models.
 Migration previews one part at a time when the whole file or stage exceeds the provider's limits.
 
 <figure class="gt-product" markdown>
 ![Migration preflight showing dbt and Databricks with the retained SQL and SAS files](../assets/images/gravetrail-migration-setup.png)
-<figcaption>Preflight inventories two retained files and plans four outputs before any candidates are saved.</figcaption>
+<figcaption>Databricks preflight inventories two retained files and plans four outputs before any candidates are saved.</figcaption>
+</figure>
+
+### Set up Snowflake
+
+1. Import the SQL file from [the sample migration](#try-a-small-migration) through **Sources**.
+   In **Engineering → Migration**, choose **Snowflake**, enter a project name, and fill in
+   **Target database** and **Target schema**. The example uses `ANALYTICS.MIGRATION`.
+   Use **SQL source dialect override** only when you need to identify the original SQL dialect.
+2. Choose **Preview migration** and confirm both planned models. Choose **Create migration**.
+   For an offline walkthrough, open **Offline static conversion** and choose **Run static conversion**.
+   The guided AI stages are available after **Prepare AI conversion** on a new project.
+3. In **Review**, open `daily_order_totals` and confirm it refers to `stg_orders`.
+   If your project reads external tables, confirm their Snowflake database, schema and exact
+   identifier in **Schemas & mappings**. Check quoted column spelling before approving downstream SQL.
+4. In **Export**, prepare a **Draft bundle** or choose `daily_order_totals` for a **Pilot handoff**
+   after both models are eligible. Confirm `profiles.yml.example` contains `type: snowflake`
+   and `database: ANALYTICS`. Follow the [handoff instructions](#export-and-verify) to check
+   the project in your own Snowflake environment.
+
+<figure class="gt-product" markdown>
+
+![Migration form with Snowflake selected, target database ANALYTICS, schema MIGRATION and a two-model preflight](../assets/images/gravetrail-migration-snowflake.png)
+
+<figcaption>Snowflake preflight for the synthetic orders SQL file. The compatibility profile pins the dbt Core and Snowflake adapter versions.</figcaption>
 </figure>
 
 ## Run the five migration stages
@@ -109,9 +134,9 @@ Reconvert it before making a reviewed handoff for the affected models.
 
 | Input | Initial conversion coverage |
 | --- | --- |
-| SQL | Candidates for relational queries, CTAS, views and statically named SELECT INTO results. An adjacent `DROP TABLE IF EXISTS` and CTAS for the same table can map to one replacement model with a lifecycle finding. T-SQL `SELECT INTO #temp` and paired SQLite temporary-table writes can become ephemeral models when one writer precedes the readers in the same script. Plain single or composite equality-key `MERGE` with unconditional same-column update and insert branches gets a SELECT draft. Confirm non-null unique keys and Delta materialization before review. Conditional mutations, repeated batches and uncertain temporary lifetimes require manual conversion. |
+| SQL | Candidates for relational queries, CTAS, views and statically named SELECT INTO results. An adjacent `DROP TABLE IF EXISTS` and CTAS for the same table can map to one replacement model with a lifecycle finding. T-SQL `SELECT INTO #temp` and paired SQLite temporary-table writes can become ephemeral models when one writer precedes the readers in the same script. Plain single or composite equality-key `MERGE` with unconditional same-column update and insert branches gets a SELECT draft. Confirm non-null unique keys and incremental merge settings before review. Conditional mutations, repeated batches and uncertain temporary lifetimes require manual conversion. |
 | SAS | Candidates for simple PROC SQL and DATA steps with literal `KEEP`, `DROP` and `RENAME`. Simple remerges get a window draft that keeps the detail rows. Literal `%LET` substitutions can be analyzed statically. A plain multi-input `SET` with an explicit `KEEP` gets a `UNION ALL` draft with input layout checks. Simple two-output IF/ELSE splits keep shared and per-output `KEEP` and `DROP` settings. Common BY-group running totals and `PROC SORT NODUPKEY` can get order-confirmed drafts. SAS match `MERGE`, dynamic macro execution, I/O and other stateful code remain review obligations with retained evidence. |
-| dbt | Compatible Databricks SQL models can keep their exact bytes. The converter preserves literal references, supported materializations and aliases, and basic source/model metadata. Unsupported configuration, external packages, versioned models, tests, snapshots, macros and Python resources need review before bringing them into the active project. |
+| dbt | Compatible SQL models for the same warehouse can keep their exact bytes. Cross-dialect models are translated where supported and require review. Set the original dialect for those models. The converter preserves literal references and supported materializations, aliases, and metadata. Unsupported configuration, external packages, versioned models, tests, snapshots, macros and Python resources need review before bringing them into the active project. |
 | Builder | Snapshotted tables, columns and relationships. Supply grain, projections, filters and join intent before implementing a model. |
 
 The ledger covers retained source offsets and records exclusions, missing outputs and opaque
@@ -199,7 +224,7 @@ tolerance. Align legacy column names, row grain and time zones in the external c
 <figcaption>The comparison plan exists for this revision. Its coverage stays incomplete until external results are imported.</figcaption>
 </figure>
 
-For a SELECT that supplies one non-null row per business key, confirm **Delta merge keys** and
+For a SELECT that supplies one non-null row per business key, confirm **Incremental merge keys** and
 review the incremental behavior. Review backfill, existing target data, late arrivals and deletes.
 The configuration uses incremental merge, fails on schema changes, and disables dbt full refresh.
 
@@ -220,9 +245,19 @@ scope and outstanding work remain visible in Migration.
 <figcaption>The selected SQL pilot includes its upstream model. The SAS findings remain open in the full project.</figcaption>
 </figure>
 
-The profile example contains environment-variable placeholders. New projects target dbt Core
-1.12.5 and dbt-databricks 1.12.8. Existing projects retain their pinned profile. Confirm the target
-profile in your controlled environment. Set the revision environment variable shown in
+The profile example contains environment-variable placeholders. New projects pin dbt Core 1.12.5
+with dbt-databricks 1.12.8 or dbt-snowflake 1.12.5. Existing projects retain their pinned profile.
+For Snowflake, confirm the exact database, schema and identifier for each source. Snowflake resolves
+unquoted identifiers in uppercase and quoted identifiers by exact case. Approved dbt tests and
+incremental merge keys preserve the quoting of model output columns.
+[Snowflake identifier rules](https://docs.snowflake.com/en/sql-reference/identifiers-syntax)
+
+The Snowflake profile template uses `SNOWFLAKE_ACCOUNT`, `SNOWFLAKE_USER`,
+`SNOWFLAKE_WAREHOUSE`, `SNOWFLAKE_ROLE`, and `SNOWFLAKE_PRIVATE_KEY_PATH` for key-pair
+authentication. Configure your approved authentication method in your external dbt environment.
+[dbt Snowflake adapter](https://github.com/dbt-labs/dbt-adapters/blob/main/dbt-snowflake/src/dbt/adapters/snowflake/connections.py)
+
+Set the revision environment variable shown in
 `migration/handoff.md`, then save `manifest.json` and `run_results.json` from the same dbt invocation.
 Import them under **Validation** to record compile, build and approved data-test statuses. Earlier
 revisions are labeled in the invocation history. Each upload is limited to 16 MiB. Results are external observations. Legacy

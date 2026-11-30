@@ -250,6 +250,13 @@ def test_dbt_preserves_model_bytes_and_quarantines_templates(tmp_path, monkeypat
         assert b"materialized: table" in archive.read("models/schema.yml")
     with pytest.raises(ValueError, match="required outputs"):
         service.bundle(store, workspace, project["id"], result["id"], reviewed=True)
+    sql = "select date_add(cast('2025-01-01' as date), id) as due from {{ ref('legacy', 'a') }}\n"
+    sources = [{**entry, "text": sql, "hash": engine.digest(sql)} if entry["path"] == "models/b.sql" else entry
+               for entry in snapshot["sources"]]
+    adapted, files = engine.convert({**snapshot, "warehouse": "snowflake", "sources": sources})
+    assert adapted["outputs"]["b"]["inputs"] == ["a"]
+    assert "DATEADD(" in files["b"]["sql"] and "{{ ref('legacy', 'a') }}" in files["b"]["sql"]
+    assert "unsafe" not in files
     store.close()
 
 
@@ -704,8 +711,8 @@ def test_sas_block_comments_do_not_hide_static_drafts():
 
 def test_pilot_handoff_records_only_revision_bound_external_evidence(tmp_path):
     programs = {
-        "report.sql": "CREATE VIEW staged AS SELECT 1 AS id, 10 AS amount; "
-                      "CREATE VIEW result AS SELECT id, amount FROM staged;",
+        "report.sql": 'CREATE VIEW staged AS SELECT 1 AS "id", 10 AS amount; '
+                      'CREATE VIEW result AS SELECT "id", amount FROM staged;',
         "unrelated.sql": "CREATE PROCEDURE ignored() BEGIN SELECT 1; END;",
     }
     with closing(Store(tmp_path)) as store:
@@ -713,7 +720,7 @@ def test_pilot_handoff_records_only_revision_bound_external_evidence(tmp_path):
         project = service.create_project(store, workspace, "Pilot", {
             "sources": [{"id": path, "path": path, "kind": "sql", "hash": engine.digest(code), "text": code}
                         for path, code in programs.items()],
-            "warehouse": "databricks", "catalog": "main", "schema": "migration",
+            "warehouse": "snowflake", "catalog": "main", "schema": "migration",
         })
         pid = project["id"]
         base = service.convert(store, workspace, pid, project["revision"])
@@ -721,6 +728,11 @@ def test_pilot_handoff_records_only_revision_bound_external_evidence(tmp_path):
             "not_null": ["id"], "unique": ["id"], "relationship": {"model": "staged", "column": "id", "field": "id"},
             "comparison": {"legacy": "legacy.report", "keys": ["id"], "totals": ["amount"], "tolerance": 0.01},
         })
+        for model in ("staged", "result"):
+            details = service.report(service.load(store, workspace, pid)[0], reviewed)
+            findings = [item["id"] for item in details["findings"] if item["model"] == model]
+            reviewed = service.record_review(store, workspace, pid, reviewed["id"], model, "Engineer",
+                                             "Confirmed the quoted Snowflake identifier", findings)
         with pytest.raises(ValueError, match="all required"):
             service.bundle(store, workspace, pid, reviewed["id"], reviewed=True)
         data = service.bundle(store, workspace, pid, reviewed["id"], reviewed=True, pilot=["result"])
@@ -742,8 +754,11 @@ def test_pilot_handoff_records_only_revision_bound_external_evidence(tmp_path):
             assert comparison_rows["column_sums", "amount"]["comparison_id"] == comparison["comparison_id"]
             project_name = yaml.safe_load(bundle.read("dbt_project.yml"))["name"]
             configs = {model["name"]: model for model in yaml.safe_load(bundle.read("models/schema.yml"))["models"]}
-            required, unique, relationship = configs["result"]["columns"][0]["data_tests"]
+            key = configs["result"]["columns"][0]
+            assert key["name"] == "id" and key["quote"] is True
+            required, unique, relationship = key["data_tests"]
             assert "unique" in unique and "relationships" in relationship
+            assert relationship["relationships"]["arguments"]["field"] == '"id"'
             nodes = {f"model.{project_name}.{name}": {
                 "original_file_path": f"models/{name}.sql", "raw_code": bundle.read(f"models/{name}.sql").decode().strip(),
                 "database": "main", "schema": "migration", "alias": name, "config": model["config"],
@@ -753,11 +768,11 @@ def test_pilot_handoff_records_only_revision_bound_external_evidence(tmp_path):
         test_name = required["not_null"]["name"]
         test_id = f"test.{project_name}.{test_name}.123"
         nodes[test_id] = {"name": test_name, "attached_node": uid, "test_metadata": {
-            "name": "not_null", "kwargs": {"column_name": "id"},
+            "name": "not_null", "kwargs": {"column_name": '"id"'},
         }}
-        header = {"project_name": project_name, "adapter_type": "databricks",
+        header = {"project_name": project_name, "adapter_type": "snowflake",
                   "invocation_id": "77777777-1234-4321-ABCD-000000000000", "env": {"GRAVETRAIL_REVISION": reviewed["id"]},
-                  "dbt_version": WAREHOUSES["databricks"].core_version}
+                  "dbt_version": WAREHOUSES["snowflake"].core_version}
         manifest = {"metadata": {**header, "dbt_schema_version": "https://schemas.getdbt.com/dbt/manifest/v12.json"},
                     "nodes": nodes}
         results = {"metadata": {**header, "dbt_schema_version": "https://schemas.getdbt.com/dbt/run-results/v6.json"},
@@ -843,12 +858,14 @@ def test_pilot_handoff_records_only_revision_bound_external_evidence(tmp_path):
         assert empty["empty_sample"] and empty["status"] == "incomplete"
         next_revision = service.configure_validation(store, workspace, pid, reviewed["id"], "result", {
             "comparison": {"legacy": "legacy.report", "keys": ["id"], "totals": ["id"], "tolerance": 0},
-        })
+        }, merge_keys=["id"])
         with pytest.raises(ValueError, match="selected revision"):
             record_comparison(next_revision["id"])
         history = service.reconciliation_runs(store, workspace, pid)
         assert len(history) == 6 and {entry["revision"] for entry in history} == {reviewed["id"]}
-        assert service.report(*service.load(store, workspace, pid))["runtime_equivalence"] == "not_evaluated"
+        final = service.report(*service.load(store, workspace, pid))
+        assert final["model_config"]["result"]["unique_key"] == '"id"'
+        assert final["runtime_equivalence"] == "not_evaluated"
 
 
 def test_bulk_mappings_and_delta_merge_are_revision_checked(tmp_path):
@@ -886,6 +903,13 @@ def test_bulk_mappings_and_delta_merge_are_revision_checked(tmp_path):
             service.configure_validation(store, workspace, pid, mapped["id"], "next_values", {})
         details = service.report(service.load(store, workspace, pid)[0], configured)
         assert not details["eligible"]
+        snapshot = service.load(store, workspace, pid)[0]["snapshot"]
+        snowflake = {**snapshot, **configured["settings"], "warehouse": "snowflake",
+                     "profile": WAREHOUSES["snowflake"].profile}
+        snowflake_details = engine.validate(snowflake, configured["plan"], configured["files"])
+        snowflake_merge = snowflake_details["model_config"]["next_values"]
+        assert snowflake_merge["incremental_strategy"] == "merge" and snowflake_merge["unique_key"] == ["id", "region"]
+        assert "file_format" not in snowflake_merge
         findings = [item["id"] for item in details["findings"] if item["model"] == "next_values"]
         accepted = service.record_review(store, workspace, pid, configured["id"], "next_values", "Engineer", "Upsert reviewed", findings)
         with zipfile.ZipFile(BytesIO(service.bundle(store, workspace, pid, accepted["id"], reviewed=True))) as bundle:

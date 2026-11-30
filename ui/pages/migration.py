@@ -11,7 +11,7 @@ from dataforge.lineage_builder import load_builder
 from dataforge.migration import assistance, engine, service, validation, workflow
 from dataforge.migration.exports import lineage_graph
 from dataforge.migration.inspection import annotated, artifacts, source_location
-from dataforge.migration.targets import FORMATS, WAREHOUSES
+from dataforge.migration.targets import FORMATS, WAREHOUSES, warehouse
 from dataforge.schema_imports import import_schema
 from ui.analysis_ai import analysis_jobs
 from ui.common import context, graph_view, title
@@ -31,17 +31,20 @@ def setup(store, workspace, prefix, entry):
         st.info("Builder design scaffold. Supply transformation expressions, join semantics and row grain during review.")
     if not files:
         st.page_link("ui/pages/builder.py", label="Import sources", icon=":material/upload:")
+    warehouse_id = st.selectbox("Warehouse", list(WAREHOUSES), format_func=lambda key: WAREHOUSES[key].label,
+                                key=prefix + "warehouse")
+    target = WAREHOUSES[warehouse_id]
+    previous = st.session_state.get(prefix + "preflight")
+    if previous and previous.get("profile") != target.profile:
+        st.session_state.pop(prefix + "preflight")
     with st.form(prefix + "setup"):
         name = st.text_input("Project name", max_chars=160, value=entry.get("name", ""))
-        left, center, right = st.columns(3)
-        format_id = left.selectbox("Format", list(FORMATS), format_func=FORMATS.get)
-        warehouse_id = center.selectbox("Warehouse", list(WAREHOUSES), format_func=lambda key: WAREHOUSES[key].label)
-        profiles = {key: val.profile for key, val in WAREHOUSES.items()}
-        profile = right.selectbox("Compatibility profile", [profiles[warehouse_id]])
-        left, center, right = st.columns(3)
-        catalog = left.text_input("Target catalog", "main", max_chars=128)
-        schema = center.text_input("Target schema", "migration", max_chars=128)
-        materialization = right.selectbox("New model materialization", ["table", "view"])
+        format_col, namespace_col, schema_col, materialization_col = st.columns(4)
+        format_id = format_col.selectbox("Format", list(FORMATS), format_func=FORMATS.get)
+        catalog = namespace_col.text_input(f"Target {target.namespace_label}", "main", max_chars=128,
+                                           key=prefix + "catalog")
+        schema = schema_col.text_input("Target schema", "migration", max_chars=128)
+        materialization = materialization_col.selectbox("New model materialization", ["table", "view"])
         picked = st.multiselect("Retained sources", list(paths), format_func=paths.get,
                                 default=[] if from_builder else default_ids)
         dialect = st.selectbox("SQL source dialect override",
@@ -58,7 +61,7 @@ def setup(store, workspace, prefix, entry):
                                        disabled=prefix + "preflight" not in st.session_state)
     if submit or create:
         try:
-            settings = {"format": format_id, "warehouse": warehouse_id, "profile": profile,
+            settings = {"format": format_id, "warehouse": warehouse_id, "profile": target.profile,
                         "catalog": catalog, "schema": schema, "materialization": materialization}
             snapshot = service.freeze(
                 store, workspace, selection=picked, analysis_run=entry.get("analysis_run"),
@@ -74,7 +77,7 @@ def setup(store, workspace, prefix, entry):
                 st.rerun()
             plan, details = service.preview(snapshot, drafts=False)
             st.session_state[prefix + "preflight"] = {
-                "pin": pin, "outputs": [{"model": key, "output": row["name"], "inputs": ", ".join(row["inputs"]),
+                "pin": pin, "profile": target.profile, "outputs": [{"model": key, "output": row["name"], "inputs": ", ".join(row["inputs"]),
                                         "excluded": bool(row.get("excluded"))} for key, row in plan["outputs"].items()],
                 "sources": [{"source": row["path"], "SHA-256": row["hash"],
                              "admission": row.get("skip", row.get("freshness", "Retained"))}
@@ -93,7 +96,7 @@ def setup(store, workspace, prefix, entry):
         for finding in previous["findings"]:
             if finding["code"] == "ambiguous_work_selection":
                 st.warning(finding["message"])
-        st.caption(f"{len(previous['sources']):,} inventory files · {len(previous['outputs']):,} planned outputs · "
+        st.caption(f"{previous['profile']} · {len(previous['sources']):,} inventory files · {len(previous['outputs']):,} planned outputs · "
                    f"{len(previous['findings']):,} findings")
         table_page("Planned outputs and upstream dependencies", previous["outputs"], prefix + "preview_out")
         with st.expander("Admission and source freshness"):
@@ -354,6 +357,7 @@ def review(store, workspace, project, base, details, key):
 
 
 def schemas(store, workspace, project, base, details, key):
+    target = warehouse(project["snapshot"])
     rows = [{"model": model, "column": column, **fact} for model, layout in details["schemas"].items()
             for column, fact in layout.items()]
     only_assumed = st.toggle("Show assumed strings only")
@@ -381,7 +385,7 @@ def schemas(store, workspace, project, base, details, key):
             source = st.selectbox("Source", list(physical), format_func=lambda name: physical[name].get("relation", name))
             row = physical[source]
             with st.form(key + source + "mapping"):
-                catalog = st.text_input("Source catalog", value=row["catalog"])
+                catalog = st.text_input(f"Source {target.namespace_label}", value=row["catalog"])
                 schema = st.text_input("Source schema", value=row["schema"])
                 identifier = st.text_input("Source identifier", value=row["identifier"])
                 if st.form_submit_button("Save source mapping"):
@@ -411,7 +415,7 @@ def schemas(store, workspace, project, base, details, key):
             if st.form_submit_button("Create schema revision"):
                 parsed = json.loads(raw)
                 if not isinstance(parsed, dict):
-                    raise ValueError("Enter a JSON object of column names and Databricks type names")
+                    raise ValueError(f"Enter a JSON object of column names and {target.label} type names")
                 if upload:
                     definitions, warnings = import_schema(upload.name, upload.getvalue())
                     if len(definitions) != 1 or warnings:
@@ -565,7 +569,7 @@ def validation_view(store, workspace, project, base, details, key):
         ends = st.text_input("Window end (exclusive, YYYY-MM-DD)", value=window.get("end", ""), max_chars=10)
         suggested = base["plan"]["outputs"][model].get("suggested_merge_keys", [])
         merge = base["settings"].get("incremental", {}).get(model, suggested)
-        merge_keys = st.multiselect("Delta merge keys", columns, default=[c for c in merge if c in columns],
+        merge_keys = st.multiselect("Incremental merge keys", columns, default=[c for c in merge if c in columns],
                                     help="Use for an upsert-ready SELECT with one non-null row per key. "
                                          "An empty selection uses the original materialization.")
         if st.form_submit_button("Save confirmed checks and materialization"):

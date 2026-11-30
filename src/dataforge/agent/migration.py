@@ -16,7 +16,7 @@ from dataforge.connections import connection_scope, current_connections
 from dataforge.exports import report_csv
 from dataforge.lineage_builder import load_builder
 from dataforge.migration import assistance, engine, inspection, service, validation, workflow
-from dataforge.migration.targets import FORMATS, LEGACY_DATABRICKS, WAREHOUSES
+from dataforge.migration.targets import FORMATS, LEGACY_DATABRICKS, WAREHOUSES, WarehouseId
 from dataforge.provider_service import authorize_provider, get_profile
 from dataforge.schema_imports import MAX_IMPORT_BYTES, import_schema
 
@@ -52,7 +52,7 @@ class MigrationSetup(BaseModel):
     builder_tables: list[str] | None = Field(default=None, max_length=10_000)
     dialects: dict[str, str] | None = Field(default=None, max_length=10_000)
     format: Literal["dbt"] = "dbt"
-    warehouse: Literal["databricks"] = "databricks"
+    warehouse: WarehouseId = "databricks"
     profile: str | None = None
     catalog: str = Field(default="main", max_length=128)
     schema_name: str = Field(default="migration", max_length=128, alias="schema")
@@ -104,7 +104,8 @@ class MigrationOperations:
         builder = load_builder(self.store, w)
         return page([{"table_id": row.id, "name": row.name, "role": row.role} for row in builder.tables], opts,
                     [w, "migration_targets", builder.revision], formats=FORMATS,
-                    warehouses={key: asdict(value) for key, value in WAREHOUSES.items()},
+                    warehouses={key: {**asdict(value), "namespace_label": value.namespace_label}
+                                for key, value in WAREHOUSES.items()},
                     legacy_profiles=[LEGACY_DATABRICKS.profile], analysis_run=service.latest_run(self.store, w),
                     builder_revision=builder.revision)
 

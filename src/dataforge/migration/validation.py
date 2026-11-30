@@ -7,7 +7,7 @@ from datetime import date
 from decimal import Decimal, localcontext
 
 from dataforge.dbt.artifacts import bind_artifacts, read_artifact
-from dataforge.migration.engine import NAME, digest, fingerprint, slug
+from dataforge.migration.engine import NAME, column_reference, digest, fingerprint, slug
 from dataforge.migration.targets import warehouse
 
 REVISION_ENV = "DBT_ENV_CUSTOM_ENV_GRAVETRAIL_REVISION"
@@ -60,7 +60,7 @@ def approved_rules(model, values, details):
         compared = check_columns(comparison.get("columns", []), columns)
         if compared and (not keys or set(compared) & set(keys)):
             raise ValueError("Choose comparison keys and distinct non-key value columns")
-        if any(not re.match(r"(?:BIGINT|INT|SMALLINT|TINYINT|DECIMAL|DOUBLE|FLOAT)(?:\(|$)",
+        if any(not re.match(r"(?:BIGINT|INT|SMALLINT|TINYINT|DECIMAL|NUMBER|NUMERIC|DOUBLE|FLOAT|REAL)(?:\(|$)",
                             columns[name]["target_type"], re.I) for name in totals):
             raise ValueError("Comparison totals require known numeric output types")
         tolerance = comparison["tolerance"]
@@ -93,7 +93,8 @@ def data_tests(model, rules, layout, active):
     if relationship.get("model") in active and relationship.get("column") in layout:
         parent = relationship["model"]
         if relationship["field"] in active[parent]:
-            tests.append(("relationships", relationship["column"], {"to": f"ref('{parent}')", "field": relationship["field"]}))
+            field = column_reference(relationship["field"], active[parent])
+            tests.append(("relationships", relationship["column"], {"to": f"ref('{parent}')", "field": field}))
     return [(kind, column, "gt_" + kind + "_" + fingerprint([model, kind, column, args])[:16], args)
             for kind, column, args in tests]
 
@@ -410,8 +411,9 @@ def _summary(project, revision, details, manifest, results):
                 config = node.get("config", {})
                 defaults = {"where": None, "limit": None, "enabled": True, "severity": "ERROR",
                             "warn_if": "!= 0", "error_if": "!= 0", "fail_calc": "count(*)"}
+                expected_kwargs = {"column_name": column_reference(column, layouts[model]), **arguments}
                 if (node.get("attached_node") == parent and test.get("name") == kind
-                        and {key: value for key, value in kwargs.items() if key != "model"} == {"column_name": column, **arguments}
+                        and {key: value for key, value in kwargs.items() if key != "model"} == expected_kwargs
                         and all(config.get(key, value) == value for key, value in defaults.items())):
                     observations_by_model[model]["tests"][node["name"]] = status
     invocation = metadata["invocation_id"]

@@ -16,7 +16,7 @@ STATIC_UNCERTAINTIES = {"critical_source", "source_mapping", "unknown_sensitive_
                         "schema_conflict", "unknown_layout", "set_types", "prior_version", "unproven_column_binding"}
 REFERENCE_REPAIRS = STATIC_GAPS - {"source_structure", "unresolved_region"}
 INSTRUCTIONS = {
-    "convert": "Translate this entire source file into the specified Databricks dbt outputs. Preserve "
+    "convert": "Translate this entire source file into the specified dbt outputs for the target warehouse. Preserve "
                "shared setup, intermediate dependencies, branch predicates and all output behavior. "
                "Draft each output independently and document unfinished behavior.",
     "validate": "Independently compare the conversion draft to the original source file region by region. "

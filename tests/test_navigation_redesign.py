@@ -120,7 +120,10 @@ def test_migration_entry_and_offline_create(workspace) -> None:
     assert not at.exception
     assert any(title.value == "Migration" for title in at.title)
     at.switch_page("ui/pages/migration.py").run()
-    assert next(widget for widget in at.selectbox if widget.label == "Warehouse").options == ["Databricks"]
+    warehouse = next(widget for widget in at.selectbox if widget.label == "Warehouse")
+    assert warehouse.options == ["Databricks", "Snowflake"]
+    warehouse.set_value("snowflake").run()
+    next(field for field in at.text_input if field.label == "Target database").set_value("ANALYTICS")
     next(field for field in at.text_input if field.label == "Project name").set_value("Warehouse migration")
     next(button for button in at.button if button.label == "Preview migration").click().run()
     assert not at.error, [x.value for x in at.error]
@@ -129,6 +132,8 @@ def test_migration_entry_and_offline_create(workspace) -> None:
     assert not at.exception
     assert not at.error and not at.warning, ([x.value for x in at.error], [x.value for x in at.warning])
     project, = service.projects(store, w)
+    data, _ = service.load(store, w, project["id"])
+    assert data["snapshot"]["warehouse"] == "snowflake" and data["snapshot"]["catalog"] == "ANALYTICS"
     assert not store.rows("SELECT * FROM migration_activity WHERE workspace_id=?", [w])
     revision = service.convert(store, w, project["id"], project["revision"])
     at.run()

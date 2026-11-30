@@ -398,6 +398,7 @@ and pilot scope that these tools expose.
    `current`. Use `selected_outputs` with an analysis run and `builder_tables` with a Builder
    revision to narrow the plan. `dialects` can override an ingested SQL file's dialect by ID.
    Target fields include `format`, `warehouse`, `profile`, `catalog`, `schema`, and `materialization`.
+   Use `warehouse: "snowflake"` and set `catalog` to the Snowflake database. Databricks is the default.
    A setup without an explicit selection or a Builder revision picks supported workspace sources.
    Pass the same name and setup to `create_migration_project` with the returned `pin` as `expected_pin`.
 3. Call `start_migration_conversion` with the current `expected_revision` and `plan_only: true`

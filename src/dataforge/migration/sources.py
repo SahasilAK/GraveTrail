@@ -320,7 +320,7 @@ def sql_unit(text, dialect, *, merge_draft=False, guarded_drop=None):
             subject = tables[0]
         if merge_draft and isinstance(tree, exp.Merge) and (query := _merge_projection(tree)) is not None:
             return query, relation(subject), "table", (
-                "Confirm non-null unique Delta merge keys, existing target backfill and repeated-load behavior.")
+                "Confirm non-null unique merge keys, existing target backfill and repeated-load behavior.")
         return None, relation(subject) if isinstance(subject, exp.Table) else None, None, (
             "Establish ordering, keys and current-state or history semantics for this side effect."
         )

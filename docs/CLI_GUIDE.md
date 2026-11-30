@@ -212,7 +212,7 @@ Groups organize commands; use `gravetrail GROUP --help` to list their children.
 | `jobs` | Persisted job status and results. |
 | `lineage` | Build and query stored lineage. |
 | `maintenance` | Local database inspection, backup, checkpoint and safe restore. |
-| `migration` | Static conversion, revision-pinned review, scoped AI and Databricks dbt handoffs. |
+| `migration` | Static conversion, revision-pinned review, scoped AI and dbt handoffs for Databricks or Snowflake. |
 | `providers` | Profiles, approved runtime references and explicit outbound tests. |
 | `providers credentials` | Status only; use --credential-prompt on a single operation for hidden input. |
 | `providers routing` | Default, five task routes and ordered fallbacks. |
@@ -487,6 +487,8 @@ and the current Lineage Builder revision and table IDs. Run `migration list -w I
 and revision IDs. The setup file supports the same target and source fields as the
 [MCP migration tools](MCP_INTEGRATION.md#migration-tools). For example, `setup.json` can contain
 `{"analysis_run":"latest","selected_outputs":["mart.sales"],"catalog":"main","schema":"migration"}`.
+For Snowflake, use `{"warehouse":"snowflake","catalog":"ANALYTICS","schema":"MIGRATION"}`.
+The setup field `catalog` supplies the Snowflake database. `migration targets` lists both profiles.
 
 ```bash
 gravetrail --json migration preview "Sales pilot" setup.json -w WORKSPACE_ID

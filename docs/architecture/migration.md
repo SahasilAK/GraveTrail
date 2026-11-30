@@ -57,10 +57,12 @@ Reconversion uses the same job and checkpoint flow from an already converted rev
 static draft uses the embedded source snapshot and pinned target profile. Earlier plans, edits,
 settings and reviews remain in revision history and can be restored as a new revision.
 
-New handoffs pin [dbt Core 1.12.5](https://pypi.org/project/dbt-core/1.12.5/) and
-[dbt-databricks 1.12.8](https://pypi.org/project/dbt-databricks/1.12.8/). Existing 1.10.13
-profiles remain resolvable on their original projects. These versions identify the external
-installation target and static output format.
+New handoffs pin [dbt Core 1.12.5](https://pypi.org/project/dbt-core/1.12.5/) with
+[dbt-databricks 1.12.8](https://pypi.org/project/dbt-databricks/1.12.8/) or
+[dbt-snowflake 1.12.5](https://pypi.org/project/dbt-snowflake/1.12.5/). Existing 1.10.13 Databricks
+profiles remain resolvable. The snapshot retains the existing `catalog` field for either target,
+and the adapter exports it as `database` for Snowflake. Snowflake uses an explicit mapping
+confirmation for physical sources and the adapter's native incremental merge configuration.
 
 The Validation view stores confirmed dbt tests and reconciliation plans in a revision. Uploaded
 dbt artifacts are checked against the revision environment marker, invocation, model text,

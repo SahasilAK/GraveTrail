@@ -52,7 +52,7 @@ MARKER = "__migration_ref_"
 MAX_ARTIFACT = 1024 * 1024
 MAX_PROJECT = 100 * MAX_ARTIFACT
 MAX_REGIONS = 20_000
-VERSION = 11
+VERSION = 12
 DIALECT_ERRORS = (SqlglotError, ValueError, RecursionError, TypeError, KeyError, AttributeError)
 UNSAFE_FUNCTIONS = frozenset({"java_method", "reflect", "read_files", "read_csv", "read_parquet", "http_get"})
 
@@ -122,6 +122,11 @@ def output_name(query):
     if isinstance(query, exp.Column):
         return query.name
     return ""  # Expressions without stable aliases require review.
+
+
+def column_reference(name, layout):
+    """Keep a Snowflake column's exact identifier in generated dbt SQL arguments."""
+    return '"' + name.replace('"', '""') + '"' if layout.get(name, {}).get("quoted") else name
 
 
 SQL_ROW_OPERATIONS = {
@@ -294,12 +299,12 @@ def inspect_sql(text, dialect, *, wrappers=(), guarded_drop=None):
         raise ValueError("Expected one read-only SELECT or UNION query")
     if any(not select.expressions for select in query.find_all(exp.Select)):
         raise ValueError("Every SELECT needs a projection")
-    if dialect == "databricks":
+    if dialect in {"databricks", "snowflake"}:
         for window in query.find_all(exp.Window):
             parent = window.parent
             while parent is not None and not isinstance(parent, exp.Select):
                 if isinstance(parent, (exp.Where, exp.Join, exp.Group, exp.Having)):
-                    raise ValueError("Window filters need QUALIFY or an outer query in Databricks")
+                    raise ValueError("Window filters need QUALIFY or an outer query")
                 parent = parent.parent
     tables = query_tables(query)
     seen = {table.name for table in tables}
@@ -592,7 +597,7 @@ def _inventory_sql(source, declarations):
         yield source, start, end, query, names, gap, materialization, ""
 
 
-def _inventory(snapshot, metadata, declarations):
+def _inventory(snapshot, metadata, declarations, target):
     for source in snapshot["sources"]:
         text = source.get("text", "")
         kind, path, dialect = source["kind"], source["path"], source.get("dialect", "")
@@ -618,7 +623,7 @@ def _inventory(snapshot, metadata, declarations):
                     yield source, 0, len(text), None, [name], "Disabled in the original dbt configuration.", None, "excluded"
                     continue
                 materialization = config.get("materialized", "view")
-                gap = "" if dialect == "databricks" else "Confirm the original model dialect and lowering."
+                gap = "" if dialect == target.dialect else "Confirm the original model dialect and lowering."
             except DIALECT_ERRORS:
                 query, materialization, gap = None, None, "Resolve unsupported model SQL or executable templates."
             yield source, 0, len(text), query, [name], gap, materialization, ""
@@ -681,7 +686,8 @@ def _inputs(query, sql, source, producers, target, physical, materialization, pr
             local_writes=None, position=0, emit=True):
     kind = source["kind"]
     if kind == "dbt":
-        _, tables, template_refs, config = inspect_sql(sql, source.get("dialect") or target.dialect)
+        dialect = source.get("dialect") or "databricks"
+        query, tables, template_refs, config = inspect_sql(sql, dialect)
         bindings = []
         for table in tables:
             call = template_refs.get(table.name)
@@ -690,8 +696,15 @@ def _inputs(query, sql, source, producers, target, physical, materialization, pr
                 bindings.append(producers.get(binding.casefold(), binding))
             else:
                 bindings.append("physical:" + relation(table))
-        # Same-target models keep their original bytes and template calls.
-        return sql if emit else "", sorted(set(bindings)), (config or {}).get("materialized", materialization)
+        rendered = sql if emit else ""
+        if emit and dialect != target.dialect:
+            calls = {marker: "{{ " + kind + "(" + ", ".join(repr(arg) for arg in (name, other) if arg) + ") }}"
+                     for marker, (kind, name, other) in template_refs.items()}
+            rendered = re.sub(rf"{MARKER}\d+__", lambda match: calls[match[0]], target.emit_sql(query)) + "\n"
+            if config:
+                rendered = "{{ config(" + ", ".join(f"{key}={value!r}" for key, value in config.items()) + ") }}\n" + rendered
+            inspect_sql(rendered, target.dialect)
+        return rendered, sorted(set(bindings)), (config or {}).get("materialized", materialization)
     bindings = []
     templates = {}
     dialect = source.get("dialect", "")
@@ -732,7 +745,8 @@ def _inputs(query, sql, source, producers, target, physical, materialization, pr
         else:
             if not prior_version and any(_possible_producer(name, logical, kind) for name in producers):
                 raise ValueError("A possible transformation producer needs an exact relation mapping")
-            linked, call = _physical_input([p.name for p in table.parts], logical, physical)
+            parts = [p.name.upper() if target.dialect == "snowflake" and not p.quoted else p.name for p in table.parts]
+            linked, call = _physical_input(parts, logical, physical)
             if prior_version:
                 physical[linked].update(prior_version=True, assumed_location=True)
         token = f"{MARKER}{len(templates)}__"
@@ -852,7 +866,7 @@ def convert(snapshot, cancelled=lambda: False, progress=None, *, resumed=None, c
     opaque_sql = set()
     source_index = None
     line_offsets = []
-    for source, start, end, query, names, gap, materialization, disposition in _inventory(snapshot, metadata, declarations):
+    for source, start, end, query, names, gap, materialization, disposition in _inventory(snapshot, metadata, declarations, target):
         if cancelled():
             raise InterruptedError()
         if len(regions) >= MAX_REGIONS:
@@ -1126,6 +1140,10 @@ def convert(snapshot, cancelled=lambda: False, progress=None, *, resumed=None, c
     declared_sources = dict(physical)
     declaration_conflicts = []
     for key, row in declared_sources.items():
+        if target.dialect == "snowflake":
+            # A source relation may point to another platform or use exact quoted names.
+            # Require confirmation of the Snowflake location before trusting that binding.
+            row["assumed_location"] = True
         facts = [] if row.get("prior_version") else declarations.get(row.get("relation"), [])
         if facts and all(fact == facts[0] for fact in facts):
             metadata["columns"][key] = facts[0]
@@ -1136,10 +1154,10 @@ def convert(snapshot, cancelled=lambda: False, progress=None, *, resumed=None, c
             row.update({k: override[k] for k in ("catalog", "schema", "identifier")})
             row["assumed_location"] = False
         if row.get("catalog") is None:
-            row["catalog"] = snapshot["catalog"]
+            row["catalog"] = snapshot["catalog"].upper() if target.dialect == "snowflake" else snapshot["catalog"]
             row["assumed_location"] = True
         if row.get("schema") is None:
-            row["schema"] = snapshot["schema"]
+            row["schema"] = snapshot["schema"].upper() if target.dialect == "snowflake" else snapshot["schema"]
             row["assumed_location"] = True
     plan = {"regions": regions, "outputs": outputs, "physical": {key: row for key, row in declared_sources.items()
             if key in used or "relation" not in row},
@@ -1313,6 +1331,9 @@ def _known_columns(snapshot, plan, model, query, refs, schemas, complete, target
             ),
             "ordinal": index + 1,
         }
+        identifier = selection.args.get("alias") if isinstance(selection, exp.Alias) else selection.this
+        if target.dialect == "snowflake" and isinstance(identifier, exp.Identifier) and identifier.quoted:
+            result[name]["quoted"] = True
         contributors = {}
         for expression in expressions:
             if expression is None:
@@ -1475,7 +1496,7 @@ def validate(snapshot, plan, files, reviews=None):
             message = {
                 "Every SELECT needs a projection": "Supply output expressions for each empty SELECT.",
                 "Trailing comma in Databricks query": "Remove the trailing comma from the Databricks query.",
-                "Window filters need QUALIFY or an outer query in Databricks":
+                "Window filters need QUALIFY or an outer query":
                     "Compute the window in a SELECT, then filter it with QUALIFY or an outer query.",
                 "Model contains a side effect": "Remove write operations from the model body.",
             }.get(str(exc), "Use a single target SELECT and literal ref/source/config calls.")
@@ -1612,9 +1633,7 @@ def validate(snapshot, plan, files, reviews=None):
     incremental = snapshot.get("incremental", {})
     for model, keys in incremental.items():
         if model in model_config:
-            model_config[model].update(materialized="incremental", incremental_strategy="merge",
-                                       unique_key=keys[0] if len(keys) == 1 else keys,
-                                       file_format="delta", on_schema_change="fail", full_refresh=False)
+            model_config[model].update(target.merge_config(keys))
     materializations = {model: cfg["materialized"] for model, cfg in model_config.items()}
     aliases = defaultdict(list)
     physical_names = {(row["catalog"].casefold(), row["schema"].casefold(), row["identifier"].casefold())
@@ -1626,6 +1645,9 @@ def validate(snapshot, plan, files, reviews=None):
         layout, partial, sensitive, invalid, uncertain, columns = _known_columns(
             snapshot, plan, model, query, refs, schemas, complete, target, model_config)
         schemas[model] = layouts[model] = layout
+        if model in incremental:
+            keys = [column_reference(key, layout) for key in incremental[model]]
+            model_config[model].update(target.merge_config(keys))
         column_edges.extend({**edge, "model_hash": files[model]["hash"], "source_region": outputs[model]["region"]}
                             for edge in columns)
         if materializations[model] != "ephemeral":
@@ -1638,6 +1660,11 @@ def validate(snapshot, plan, files, reviews=None):
             complete.add(model)
         if partial:
             finding("unknown_layout", "Resolve wildcard layout, unnamed expressions or duplicate output columns.", model)
+        if target.dialect == "snowflake" and any(
+            ident.quoted and ident.name != ident.name.upper() for ident in query.find_all(exp.Identifier)
+        ):
+            finding("snowflake_identifier_case", "Confirm the exact case of quoted identifiers in Snowflake, "
+                    "including downstream references and validation checks.", model)
         for key in {item.sql(): item for select in query.find_all(exp.Select)
                     for item in grouping_key_errors(select)}.values():
             finding("target_aggregation", f"Replace invalid GROUP BY key {key.sql()} with a grouping expression.",
@@ -1690,21 +1717,21 @@ def validate(snapshot, plan, files, reviews=None):
             finding("unproven_column_binding", "Confirm which inputs supply unbound column references.", model)
         if model in incremental:
             if "materialized" in (parsed[model][3] or {}):
-                finding("incremental_config", "Remove inline materialization before applying the approved Delta merge config.",
+                finding("incremental_config", "Remove inline materialization before applying the approved incremental merge config.",
                         model, hard=True)
             if any(column not in layouts[model] or layouts[model][column]["provenance"] == "assumed_string"
                    for column in incremental[model]):
                 finding("merge_key", "Restore or confirm the incremental merge keys in the output schema.", model, hard=True)
             finding("incremental_merge", "Verify unique non-null keys, repeat runs, late arrivals and delete behavior.", model)
         if (required_keys := outputs[model].get("suggested_merge_keys")) and incremental.get(model) != required_keys:
-            finding("merge_configuration", "Confirm the original MERGE keys and the Delta merge materialization in Validation.",
+            finding("merge_configuration", "Confirm the original MERGE keys and the incremental merge materialization in Validation.",
                     model, hard=True)
         check(model, "schema", "fail" if invalid else "unknown" if partial or sensitive or uncertain else "pass")
         check(model, "semantic_obligations", "unknown" if by_model[model] else "pass")
     for colliding in aliases.values():
         if len(colliding) > 1:
             for model in colliding:
-                finding("target_collision", "Resolve model aliases that write the same Databricks relation.", model, hard=True)
+                finding("target_collision", f"Resolve model aliases that write the same {target.label} relation.", model, hard=True)
     direct = {model: list(by_model[model]) for model in outputs}
     active = {}
     review_keys = {}

@@ -36,7 +36,7 @@ workspace** to open a creation dialog. Changing pages never starts an analysis o
 | Explore | Lineage | Graph or full-width Tree; source evidence, paths and graph/source exports |
 | Explore | Columns | Lineage graph by default, transformation logic and original evidence. Direct references is the second view |
 | Engineering | Engineering tools | Code search, data dictionary and downstream impact |
-| Engineering | Migration | [Convert retained sources into dbt for Databricks](user-guide/migration.md), review drafts and prepare a handoff |
+| Engineering | Migration | [Convert retained sources into dbt for Databricks or Snowflake](user-guide/migration.md), review drafts and prepare a handoff |
 | Administration | Workspace settings | Parsing, Resources and Appearance, including all eleven themes |
 | Administration | Connections & AI | Provider profiles, session credentials, routing and Privacy |
 | Administration | Data management | Storage & transfers, Backups & integrity, Cleanup & recovery, History & staging |

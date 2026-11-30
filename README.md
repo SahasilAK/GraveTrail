@@ -43,13 +43,13 @@ depends on it, and which code to investigate before making a change.
 | **Open Lineage Builder** | [Design an editable diagram](docs/user-guide/lineage-builder.md) from table schemas and column relationships. |
 | **Import sources** | [Import SQL, SAS or dbt files](docs/user-guide/sources.md), select a SQL source type where applicable, and [analyze the inventory](docs/user-guide/analysis.md). |
 | **Run SQL example** | [Trace a bundled pipeline](docs/getting-started/quick-start.md#2-run-the-sql-example) in an empty workspace. |
-| **Open Migration** | [Convert SQL, SAS or dbt to draft models for Databricks](docs/user-guide/migration.md), review each source and export a dbt project. |
+| **Open Migration** | [Convert SQL, SAS or dbt to draft models for Databricks or Snowflake](docs/user-guide/migration.md), review each source and export a dbt project. |
 
 ## Video demos
 
 Both demos use the running app and sample data. Select a preview to download its MP4.
 
-| SQL lineage and transformations | Guided dbt migration to Databricks |
+| SQL lineage and transformations | Guided dbt migration |
 | --- | --- |
 | [![Download the SQL demo showing table and column lineage](docs/assets/images/gravetrail-lineage-explorer.png)](docs/assets/images/gravetrail-sql-example.mp4?raw=true) | [![Download the migration demo showing the two generated model diffs](docs/assets/images/gravetrail-migration-ai-diff.png)](docs/assets/images/gravetrail-migration-walkthrough.mp4?raw=true) |
 | Trace upstream tables, expand column links, and inspect the SQL expression behind a transformation. [Follow the SQL tutorial](docs/getting-started/quick-start.md#2-run-the-sql-example) · [Explore interactive lineage](docs/examples/interactive-lineage.md) | Convert SQL and SAS, compare drafts against the source, review model diffs, and prepare a pilot ZIP. [Follow the migration walkthrough](docs/user-guide/migration.md#try-a-small-migration) |
