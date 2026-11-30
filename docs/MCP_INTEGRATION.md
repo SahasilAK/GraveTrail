@@ -187,7 +187,7 @@ against actual SDK registrations by `tests/test_documentation.py`.
 | `run_migration_stage` | `expected_pin`, `profile_id`, `project_id`, `revision_id`, `source_id`, `stage`, `workspace_id` | `background`, `feedback`, `options`, `static_reference` |
 | `save_provider_profile` | `expected_revision`, `profile`, `workspace_id` | `options`, `profile_id` |
 | `search_assets` | `workspace_id` | `options`, `query` |
-| `search_source_code` | `workspace_id` | `include_matches`, `options`, `query` |
+| `search_source_code` | `workspace_id` | `content_hash`, `file_id`, `include_matches`, `options`, `query` |
 | `start_lineage_analysis` | `workspace_id` | `file_ids`, `force`, `max_output_tokens_total`, `mode`, `output_share`, `input_token_limit`, `output_token_limit`, `resume_run_id`, `retry_unknown` | Shared static/AI analysis service |
 | `start_migration_conversion` | `expected_revision`, `project_id`, `workspace_id` | `plan_only`, `reconvert` |
 | `test_local_agent_access` | `workspace_id` | `options` |
@@ -350,6 +350,18 @@ Import paths must be under an approved root.
 Set `all_assets` on graph and lineage-step tools to inspect a whole workspace.
 For a whole-workspace source bundle, set it in the export selection. Use
 `export_report` with kind `column-lineage`, an asset, and a column for a trace artifact.
+
+- Supply `query` and `file_id` to `search_source_code` for a literal search within one source.
+  Use `content_hash` to select a retained version. A file-scoped search returns matching lines
+  and excerpts and requires source access.
+- For `export_source_bundle`, use `selection.asset` or `selection.all_assets` to scope the
+  graph, then `selection.node_id` or the pair `selection.edge_source` and
+  `selection.edge_target` to select its evidence. For an explicit bundle use
+  `selection.file_ids` and optionally `selection.versions`, a map from file IDs to hashes
+  or lists of hashes.
+- For a changed relationship, use `export_report` with kind `relationship-impact`, format
+  `json`, and `before`, `after`, `edge_source`, and `edge_target` in `selection`. Use
+  `get_export` to retrieve the artifact. Source access is checked on creation and retrieval.
 `get_source_evidence` accepts a retained `content_hash` for historical source reads.
 Use `get_graph_data` with `view: "columns"` or `view: "column-links"` for the
 graph's column overlay. Use `get_column_usage` with `view: "used"` or

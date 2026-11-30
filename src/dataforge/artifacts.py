@@ -7,13 +7,14 @@ import re
 import uuid
 from itertools import chain
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from dataforge.agent.contracts import AgentError, QueryOptions, compact
 from dataforge.cleanup import checked_path
 from dataforge.configuration import VisualizationSettings
+from dataforge.connections import current_connections
 from dataforge.excel_exports import XLSX_MIME
 from dataforge.exports import (
     column_trace_csv,
@@ -26,7 +27,7 @@ from dataforge.exports import (
     source_bundle,
 )
 from dataforge.graph import LineageGraph
-from dataforge.reporting import code_matches, data_dictionary
+from dataforge.reporting import code_matches, data_dictionary, relationship_impact
 from dataforge.services import column_report, filter_column_report, source_inventory_rows
 from dataforge.store import Store
 from dataforge.transformations import final_column_names, table_column_links, trace_columns
@@ -37,9 +38,9 @@ FORMATS = {'graph': {'html', 'json', 'svg', 'png'}, 'paths': {'csv', 'json', 'xl
            'original-source': {'raw'}, 'inventory': {'csv', 'json'}, 'code-search': {'csv', 'json'},
            'dictionary': {'csv', 'json', 'html'}, 'columns': {'csv', 'json', 'html'},
            'column-lineage': {'csv', 'json'}, 'lineage-steps': {'csv', 'json'},
-           'impact': {'csv', 'json', 'html'}, 'run-comparison': {'json'}, 'ai-result': {'json'}}
+           'impact': {'csv', 'json', 'html'}, 'run-comparison': {'json'}, 'relationship-impact': {'json'}, 'ai-result': {'json'}}
 SOURCE_KINDS = {'graph', 'paths', 'source-bundle', 'original-source', 'code-search', 'columns', 'column-lineage',
-                'lineage-steps', 'impact', 'ai-result'}
+                'lineage-steps', 'impact', 'relationship-impact', 'ai-result'}
 MAX_BYTES = 64 * 1024 * 1024
 MAX_MANIFEST_BYTES = 16 * 1024 * 1024
 BLOCK_BYTES = 16384
@@ -57,10 +58,13 @@ class Selection(BaseModel):
     file_id: str = Field(default='', max_length=64)
     content_hash: str = Field(default='', max_length=64)
     file_ids: list[str] = Field(default_factory=list, max_length=500)
-    versions: dict[str, str] = Field(default_factory=dict, max_length=500)
+    versions: dict[str, str | Annotated[list[str], Field(min_length=1, max_length=500)]] = Field(default_factory=dict, max_length=500)
     query: str = Field(default='', max_length=1024)
     before: str = Field(default='', max_length=64)
     after: str = Field(default='', max_length=64)
+    node_id: str = Field(default='', max_length=64)
+    edge_source: str = Field(default='', max_length=64)
+    edge_target: str = Field(default='', max_length=64)
     record_id: str = Field(default='', max_length=64)
     max_paths: int = Field(default=50, ge=1, le=500)
     include_evidence: bool = False
@@ -240,6 +244,13 @@ class ArtifactOperations:
         source_required = kind in SOURCE_KINDS
         if source_required:
             self._workspace(w, write=True, source=True)
+        if kind == 'relationship-impact':
+            first, second = self._compared_runs(w, selection.before, selection.after)
+            impact = relationship_impact(self.store, w, first, second, selection.edge_source, selection.edge_target)
+            impact['complete'] = len(impact['items']) <= opts.max_items
+            impact['items'] = impact['items'][:opts.max_items]
+            data = compact(current_connections().sanitize(impact)).encode()
+            return write_artifact(self.store, w, kind, format, data, impact['complete'], {}, source_required)
         if kind == 'graph' and format in {'svg', 'png'}:
             from dataforge.services import export_graph_image
 
@@ -295,20 +306,40 @@ class ArtifactOperations:
                 data = compact(report).encode()
         elif kind in {'original-source', 'source-bundle'}:
             file_ids = [selection.file_id] if kind == 'original-source' else selection.file_ids
+            edge = (selection.edge_source, selection.edge_target)
+            if selection.node_id or any(edge):
+                if (kind != 'source-bundle' or file_ids or selection.versions or selection.content_hash
+                        or not (selection.asset or selection.all_assets)
+                        or (any(edge) and (not all(edge) or selection.node_id))):
+                    raise AgentError('validation_failed', 'Select a graph scope and either a node or both relationship endpoints')
             if not file_ids and (selection.asset or selection.all_assets):
                 _, graph = self._artifact_graph(w, opts, selection.asset, selection.direction, all_assets=selection.all_assets)
-                evidence = [e for _, _, attrs in graph.graph.edges(data=True) for e in attrs['evidence']]
-                evidence.extend(graph.unresolved_edges)
+                if all(edge):
+                    if not graph.graph.has_edge(*edge):
+                        raise AgentError('not_found', 'Relationship is outside the selected graph')
+                    evidence = graph.graph.edges[edge]['evidence']
+                else:
+                    node = selection.node_id
+                    if node and node not in graph.nodes:
+                        raise AgentError('not_found', 'Node is outside the selected graph')
+                    evidence = [e for s, t, attrs in graph.graph.edges(data=True)
+                                if not node or node in (s, t) for e in attrs['evidence']]
+                    evidence.extend(e for e in graph.unresolved_edges
+                                    if not node or node in (e['source_id'], e['target_id']))
                 file_ids = sorted({e['file_id'] for e in evidence if e.get('file_id')})
                 versions = evidence_versions(evidence)
                 complete &= not graph.truncated and not graph.unresolved_edges
             if not file_ids or len(file_ids) > 500 or set(selection.versions) - set(file_ids):
                 raise AgentError('validation_failed', 'Select 1–500 authorized source files/versions')
             total = 0
-            for fid in file_ids:
+            version_count = 0
+            for fid in dict.fromkeys(file_ids):
                 self._source_metadata(w, opts, fid)
                 selected = selection.versions.get(fid) or selection.content_hash or versions.get(fid) or self.store.file(fid)['content_hash']
-                hashes = selected if isinstance(selected, list) else [selected]
+                hashes = list(dict.fromkeys(selected)) if isinstance(selected, list) else [selected]
+                version_count += len(hashes)
+                if version_count > 20000:
+                    raise AgentError('resource_limit', 'Source bundle exceeds 20,000 file versions')
                 for digest in hashes:
                     self.store.file(fid, digest)
                     path = checked_path(self.store.home, 'blobs/' + digest)

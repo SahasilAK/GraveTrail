@@ -1139,7 +1139,7 @@
   },
   "R07": {
     "capability_id": "R07",
-    "description": "Code search matching line numbers/snippets and report export, beyond current metadata-only file search",
+    "description": "Literal source search with line numbers and excerpts, including a selected retained file version",
     "cli": [
       [
         "source",
@@ -1192,7 +1192,7 @@
   },
   "E02": {
     "capability_id": "E02",
-    "description": "Relevant original source ZIP, original file download, and bounded current or retained source lines",
+    "description": "Source ZIP by graph selection or exact files and versions, original downloads and bounded source lines",
     "cli": [
       [
         "export",
@@ -1227,7 +1227,7 @@
   },
   "E03": {
     "capability_id": "E03",
-    "description": "Data dictionary, filtered direct columns, column traces, inventory, impact, code search and run-comparison exports",
+    "description": "Inventory, dictionary, columns, lineage, code search, run comparison and relationship impact exports",
     "cli": [
       [
         "export",

@@ -81,8 +81,8 @@ The reference is checked against actual registrations by `tests/test_documentati
 | `export lineage` | `ASSET` | `--workspace`, `-w` **required**; `--format`; `--direction`; `--help` |
 | `export paths` | `ASSET` | `--workspace`, `-w` **required**; `--format`; `--direction`; `--max-paths`; `--include-evidence`, `--no-include-evidence`; `--include-source-text`, `--no-include-source-text`; `--help` |
 | `export read` | `RESULT_ID` | `--workspace`, `-w` **required**; `--format`; `--binary`, `--no-binary`; `--offset`; `--length`; `--help` |
-| `export report` | — | `--workspace`, `-w` **required**; `--kind` **required**; `--format`; `--asset`; `--query`; `--before`; `--after`; `--record-id`; `--column`; `--direction`; `--status`; `--all-assets`, `--no-all-assets`; `--help` |
-| `export sources` | — | `--workspace`, `-w` **required**; `--asset`; `--file-id` (repeatable); `--direction`; `--all-assets`, `--no-all-assets`; `--help` |
+| `export report` | — | `--workspace`, `-w` **required**; `--kind` **required**; `--format`; `--asset`; `--query`; `--before`; `--after`; `--record-id`; `--column`; `--direction`; `--status`; `--all-assets`, `--no-all-assets`; `--edge-source`; `--edge-target`; `--help` |
+| `export sources` | — | `--workspace`, `-w` **required**; `--asset`; `--file-id` (repeatable); `--direction`; `--all-assets`, `--no-all-assets`; `--node-id`; `--edge-source`; `--edge-target`; `--version` (repeatable); `--help` |
 | `history archive` | `PREVIEW` | `--workspace`, `-w` **required**; `--confirm`; `--help` |
 | `history archives` | — | `--workspace`, `-w` **required**; `--help` |
 | `history preview` | — | `--workspace`, `-w` **required**; `--keep-runs`; `--keep-imports`; `--batch-size`; `--help` |
@@ -146,7 +146,7 @@ The reference is checked against actual registrations by `tests/test_documentati
 | `source download` | `FILE_ID`, `DESTINATION` | `--workspace`, `-w` **required**; `--content-hash`; `--help` |
 | `source list` | — | `--workspace`, `-w` **required**; `--query`; `--help` |
 | `source metadata` | `FILE_ID` | `--workspace`, `-w` **required**; `--help` |
-| `source search` | `QUERY` | `--workspace`, `-w` **required**; `--include-matches`, `--no-include-matches`; `--help` |
+| `source search` | `QUERY` | `--workspace`, `-w` **required**; `--include-matches`, `--no-include-matches`; `--file-id`; `--content-hash`; `--help` |
 | `source show` | — | `--workspace`, `-w` **required**; `--file-id`; `--statement-id`; `--operation-id`; `--start-line`; `--end-line`; `--full`, `--no-full`; `--content-hash`; `--help` |
 | `staging clean` | `PREVIEW` | `--workspace`, `-w` **required**; `--confirm`; `--name` (repeatable); `--expired`, `--no-expired`; `--help` |
 | `staging preview` | — | `--workspace`, `-w` **required**; `--age-hours`; `--help` |
@@ -347,7 +347,7 @@ Artifacts: `export graph ASSET --format html|json|svg|png`, `export paths ASSET 
 
 If a managed download fails before verification, the CLI removes the partial destination so the same path can be retried.
 
-Format allowlist: graph HTML/JSON/SVG/PNG; paths CSV/JSON/XLSX; source-bundle ZIP; original-source raw bytes; inventory/code-search CSV/JSON; dictionary/columns/impact CSV/JSON/HTML; run-comparison/ai-result JSON. Unsupported combinations fail. `lineage paths|steps|graph ASSET -w ID` returns bounded logical dependency data with depth/limit/cycle boundaries; graph --view nodes|edges|tree supports --node-id/--edge-id. `columns usage` supports --column-query/--usage-type/--file-id/--group-by none|file|usage_type. No runtime execution ordering claim.
+Format allowlist: graph HTML/JSON/SVG/PNG; paths CSV/JSON/XLSX; source-bundle ZIP; original-source raw bytes; inventory/code-search CSV/JSON; dictionary/columns/impact CSV/JSON/HTML; run-comparison/relationship-impact/ai-result JSON. Unsupported combinations fail. `lineage paths|steps|graph ASSET -w ID` returns bounded logical dependency data with depth/limit/cycle boundaries; graph --view nodes|edges|tree supports --node-id/--edge-id. `columns usage` supports --column-query/--usage-type/--file-id/--group-by none|file|usage_type. No runtime execution ordering claim.
 
 Column transformation traces use the same scoped stored facts as the UI:
 
@@ -435,6 +435,17 @@ The same scope is available in `export graph`, `export sources`, and `export rep
 lineage-steps`. To export a column trace, use `export report --kind column-lineage --asset
 ASSET --column COLUMN --format json` or use CSV. For a historical source version, supply
 its retained hash to `source show --content-hash HASH`.
+
+- Search a single source file with `source search TEXT -w ID --file-id FILE`. Add
+  `--content-hash HASH` for a retained version. File-scoped searches return exact matching line
+  numbers and excerpts, including for a selected CSV file.
+- Export Explorer evidence with `export sources -w ID --all-assets --node-id ASSET_ID` or use
+  `--edge-source SOURCE_ID --edge-target TARGET_ID` for one visible relationship. An exact
+  `--asset` can replace `--all-assets` to use a focused graph. For an explicit file selection,
+  repeat `--version FILE_ID=HASH` alongside `--file-id FILE_ID` to package retained versions.
+- Create a JSON download of a changed relationship with `export report -w ID --kind
+  relationship-impact --before RUN_A --after RUN_B --edge-source SOURCE_ID --edge-target TARGET_ID`.
+  The artifact is bounded by `--max-items`. Retrieve it with `export download`.
 Use `lineage graph --view columns` for final column names or `--view column-links`
 for the column links visible in the selected graph. `columns usage --view used` and
 `--view unused` list column names with the same coverage rules as the Columns page.

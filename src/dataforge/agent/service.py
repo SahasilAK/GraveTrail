@@ -1286,7 +1286,8 @@ class AgentService(DbtOperations, ProviderOperations, AIOperations, ReportOperat
         return self._page(w, opts, ['source', file_id, digest, start, end], items,
                           source_current=digest == rows[0]['content_hash'])
 
-    def _search_code(self, w: str, opts: QueryOptions, query: str, include_matches: bool=False) -> dict[str, Any]:
+    def _search_code(self, w: str, opts: QueryOptions, query: str, include_matches: bool=False,
+                     file_id: str = '', content_hash: str = '') -> dict[str, Any]:
         """Search source metadata or literal code matches when requested.
 
         Args:
@@ -1294,6 +1295,8 @@ class AgentService(DbtOperations, ProviderOperations, AIOperations, ReportOperat
             opts: Bounded query and response options.
             query: Literal search text.
             include_matches: Whether to return literal source-code matches.
+            file_id: Optional exact file to search, returning matching lines.
+            content_hash: Optional retained version of the selected file.
 
         Returns:
             The operation response data for the requested use case.
@@ -1301,10 +1304,10 @@ class AgentService(DbtOperations, ProviderOperations, AIOperations, ReportOperat
         Raises:
             AgentError: If the operation is invalid, unauthorized, or unavailable."""
         self._workspace(w, source=True)
-        if include_matches:
+        if include_matches or file_id or content_hash:
             from dataforge.reporting import code_matches
-            matches = code_matches(self.store, w, query, opts.max_items + 1)
-            return self._page(w, opts, ['code_matches', query], matches[:opts.max_items],
+            matches = code_matches(self.store, w, query, opts.max_items + 1, file_id=file_id, content_hash=content_hash)
+            return self._page(w, opts, ['code_matches', query, file_id, content_hash], matches[:opts.max_items],
                 boundaries=['items'] if len(matches) > opts.max_items else [], analysis_current=self._current(w))
         if not query or len(query) > 256:
             raise AgentError("invalid_argument", "Code search requires 1–256 literal characters")

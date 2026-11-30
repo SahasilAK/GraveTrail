@@ -247,7 +247,8 @@ def register(app: typer.Typer, workspace_app: typer.Typer, assets_app: typer.Typ
 
     @exports_app.command('sources')
     def source_export(ctx: typer.Context, workspace: Workspace, asset: str = '', file_id: list[str] = typer.Option(None),
-                      direction: str = 'upstream', all_assets: bool = False) -> None:
+                      direction: str = 'upstream', all_assets: bool = False, node_id: str = '',
+                      edge_source: str = '', edge_target: str = '', version: list[str] = typer.Option(None)) -> None:
         """Create a ZIP bundle of source files relevant to the selected asset or files.
 
         Args:
@@ -257,9 +258,20 @@ def register(app: typer.Typer, workspace_app: typer.Typer, assets_app: typer.Typ
             file_id: Optional source file identifiers.
             direction: Lineage traversal direction.
             all_assets: Select evidence supporting the full filtered workspace graph.
+            node_id: Select only evidence attached to this visible graph node.
+            edge_source: Source asset ID of one visible relationship.
+            edge_target: Target asset ID of that relationship.
+            version: Repeated FILE_ID=HASH pins for explicitly selected files.
         """
+        versions = {}
+        for pin in version or []:
+            fid, _, digest = pin.partition('=')
+            if not fid or not digest:
+                raise typer.BadParameter('Expected FILE_ID=HASH', param_hint='--version')
+            versions.setdefault(fid, []).append(digest)
         invoke(ctx, 'artifact_create', workspace, kind='source-bundle', format='zip', selection={
-            'asset': asset, 'file_ids': file_id or [], 'direction': direction, 'all_assets': all_assets})
+            'asset': asset, 'file_ids': file_id or [], 'direction': direction, 'all_assets': all_assets,
+            'node_id': node_id, 'edge_source': edge_source, 'edge_target': edge_target, 'versions': versions})
 
     @source_app.command('download')
     def source_download(ctx: typer.Context, file_id: str, destination: Path, workspace: Workspace, content_hash: str = '') -> None:
@@ -289,7 +301,8 @@ def register(app: typer.Typer, workspace_app: typer.Typer, assets_app: typer.Typ
     @exports_app.command('report')
     def report(ctx: typer.Context, workspace: Workspace, kind: str = typer.Option(...), format: str = 'json', asset: str = '',
                query: str = '', before: str = '', after: str = '', record_id: str = '', column: str = '',
-               direction: str = 'upstream', status: str = 'all', all_assets: bool = False) -> None:
+               direction: str = 'upstream', status: str = 'all', all_assets: bool = False,
+               edge_source: str = '', edge_target: str = '') -> None:
         """Create a bounded report artifact from the selected report inputs.
 
         Args:
@@ -306,10 +319,13 @@ def register(app: typer.Typer, workspace_app: typer.Typer, assets_app: typer.Typ
             direction: Lineage traversal direction.
             status: Transformation resolution status filter.
             all_assets: Select the full filtered workspace graph for lineage steps.
+            edge_source: Source asset ID of the changed relationship.
+            edge_target: Target asset ID of the changed relationship.
         """
         invoke(ctx, 'artifact_create', workspace, kind=kind, format=format,
             selection={'asset': asset, 'query': query, 'before': before, 'after': after, 'record_id': record_id,
-                       'column': column, 'direction': direction, 'status': status, 'all_assets': all_assets})
+                       'column': column, 'direction': direction, 'status': status, 'all_assets': all_assets,
+                       'edge_source': edge_source, 'edge_target': edge_target})
 
 
 def register_maintenance(app: typer.Typer, maintenance_app: typer.Typer,

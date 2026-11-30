@@ -14,7 +14,7 @@ from dataforge.agent.mcp_server import create_server
 from dataforge.agent.service import AgentService
 from dataforge.artifacts import write_artifact
 from dataforge.cli import app
-from dataforge.exports import evidence_versions, source_bundle
+from dataforge.exports import evidence_versions
 from dataforge.ingestion import Importer
 from dataforge.services import analyze
 from dataforge.store import Store
@@ -97,6 +97,14 @@ def test_original_binary_artifact_roundtrip_authorization_and_paths(tmp_path: Pa
         export = asyncio.run(server.call_tool('export_graph', {**query, 'format': 'json'}))
         assert not export.isError, export
         assert len(json.loads(read_artifact(export.structuredContent))['nodes']) == 4
+        ids = {row['name']: row['asset_id'] for row in graph.structuredContent['items']}
+        for scope, selected_file in [({'edge_source': ids['raw.b'], 'edge_target': ids['mart.b']}, 'branch.sql'),
+                                     ({'node_id': ids['mart.x']}, 'folder/q.sql')]:
+            focused = asyncio.run(server.call_tool('export_source_bundle', {
+                'workspace_id': w, 'options': options, 'selection': {'all_assets': True, **scope}}))
+            assert not focused.isError, focused
+            with zipfile.ZipFile(io.BytesIO(read_artifact(focused.structuredContent))) as archive:
+                assert archive.namelist() == [selected_file]
 
         edge, = store.rows("SELECT edge_id,status FROM edges WHERE workspace_id=? AND file_id=?", [w, fid])
         store.execute("UPDATE edges SET status='unresolved' WHERE edge_id=?", [edge['edge_id']])
@@ -111,11 +119,24 @@ def test_original_binary_artifact_roundtrip_authorization_and_paths(tmp_path: Pa
         historical = asyncio.run(server.call_tool('get_source_evidence', {'workspace_id': w, **selection}))
         assert not historical.isError and not historical.structuredContent['source_current']
         assert historical.structuredContent['items'][0]['code'] == original.decode('utf-8-sig')
+        search = asyncio.run(server.call_tool('search_source_code', {
+            'workspace_id': w, 'file_id': fid, 'content_hash': evidence['source_hash'], 'query': 'SELECT ID'}))
+        assert not search.isError
+        assert [(r['line'], r['code']) for r in search.structuredContent['items']] == [(1, original.decode('utf-8-sig').strip())]
+        cli_search = CliRunner().invoke(app, ['--home', str(tmp_path), '--json', 'source', 'search', 'SELECT ID',
+                                             '-w', w, '--file-id', fid, '--content-hash', evidence['source_hash']])
+        assert cli_search.exit_code == 0 and json.loads(cli_search.output) == search.structuredContent
         current_hash = store.file(fid)['content_hash']
         citations = evidence_versions([evidence, evidence, {'file_id': fid, 'source_hash': current_hash}])
-        with zipfile.ZipFile(io.BytesIO(source_bundle(store, [fid], citations))) as archive:
+        pinned = CliRunner().invoke(app, ['--home', str(tmp_path), '--allow-write', '--json', 'export', 'sources', '-w', w,
+                                         '--file-id', fid, '--version', fid + '=' + current_hash, '--version',
+                                         fid + '=' + evidence['source_hash']])
+        assert pinned.exit_code == 0, pinned.output
+        pinned_body = read_artifact(json.loads(pinned.output))
+        with zipfile.ZipFile(io.BytesIO(pinned_body)) as archive:
             assert sorted(archive.namelist()) == sorted(f'{digest}/folder/q.sql' for digest in (current_hash, evidence['source_hash']))
             assert archive.read(evidence['source_hash'] + '/folder/q.sql') == original
+        assert set(citations[fid]) == {current_hash, evidence['source_hash']}
         original_blob = store.home / 'blobs' / evidence['source_hash']
         original_blob.write_bytes(b'changed historical evidence')
         with pytest.raises(ValueError, match='integrity'):
@@ -131,6 +152,8 @@ def test_original_binary_artifact_roundtrip_authorization_and_paths(tmp_path: Pa
             service.call('artifact_read', w, artifact_id=artifact['artifact_id'])
         with pytest.raises(AgentError, match='Source'):
             service.call('source', w, **selection)
+        with pytest.raises(AgentError, match='Source'):
+            service.call('search_code', w, file_id=fid, content_hash=evidence['source_hash'], query='id')
     finally:
         service.close()
         store.close()

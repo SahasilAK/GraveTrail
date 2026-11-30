@@ -325,9 +325,13 @@ def create_server(service: AgentService, host: str = "127.0.0.1", port: int = 87
                     operation_id=operation_id, start_line=start_line, end_line=end_line, full=full, content_hash=content_hash)
 
     @server.tool(annotations=read)
-    async def search_source_code(workspace_id: str, query: str = "", include_matches: bool = False, options: QueryOptions | None = None) -> CallToolResult:
-        """List file references, optionally matching literal code; source content stays local."""
-        return await call("search_code" if query else "files", workspace_id, options, query=query, **({"include_matches": include_matches} if query else {}))
+    async def search_source_code(workspace_id: str, query: str = "", include_matches: bool = False,
+                                 options: QueryOptions | None = None, file_id: str = '', content_hash: str = '') -> CallToolResult:
+        """Search literal code across the workspace or within one current or retained source file."""
+        if query or file_id or content_hash:
+            return await call("search_code", workspace_id, options, query=query, include_matches=include_matches,
+                              file_id=file_id, content_hash=content_hash)
+        return await call("files", workspace_id, options, query=query)
 
     @server.tool(annotations=read)
     async def analyze_impact(workspace_id: str, asset: str, options: QueryOptions | None = None) -> CallToolResult:
@@ -620,7 +624,7 @@ def create_server(service: AgentService, host: str = "127.0.0.1", port: int = 87
 
     @server.tool(annotations=write)
     async def export_source_bundle(workspace_id: str, selection: dict, options: QueryOptions | None = None) -> CallToolResult:
-        """Create ZIP from typed explicit file_ids/versions or an asset/direction. No caller output path."""
+        """Create a ZIP from file_ids/versions or graph scope with optional node_id or edge_source/edge_target."""
         return await call('artifact_create', workspace_id, options, kind='source-bundle', format='zip', selection=selection)
 
     @server.tool(annotations=write)
@@ -629,7 +633,7 @@ def create_server(service: AgentService, host: str = "127.0.0.1", port: int = 87
         return await call('artifact_create', workspace_id, options, kind='original-source', format='raw', selection={'file_id': file_id, 'content_hash': content_hash})
 
     @server.tool(annotations=write)
-    async def export_report(workspace_id: str, kind: Literal['inventory', 'dictionary', 'columns', 'column-lineage', 'lineage-steps', 'impact', 'code-search', 'run-comparison'],
+    async def export_report(workspace_id: str, kind: Literal['inventory', 'dictionary', 'columns', 'column-lineage', 'lineage-steps', 'impact', 'code-search', 'run-comparison', 'relationship-impact'],
                             format: Literal['json', 'csv', 'html'], selection: dict, options: QueryOptions | None = None) -> CallToolResult:
         """Create a typed report artifact using the documented kind/format allowlist. No ZIP/HTML inline."""
         return await call('artifact_create', workspace_id, options, kind=kind, format=format, selection=selection)

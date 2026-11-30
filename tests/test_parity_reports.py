@@ -1,11 +1,12 @@
 import asyncio
+import base64
 import json
 from pathlib import Path
 
 import pytest
 from typer.testing import CliRunner
 
-from dataforge.agent.contracts import AgentError, AgentSettings
+from dataforge.agent.contracts import AccessPolicy, AgentError, AgentSettings
 from dataforge.agent.mcp_server import create_server
 from dataforge.agent.service import AgentService
 from dataforge.cli import app
@@ -18,7 +19,7 @@ from dataforge.store import Store
 def test_relationship_impact_uses_historical_graph_and_pinned_migration(tmp_path):
     store = Store(tmp_path)
     w = store.create_workspace('Run impact')
-    service = AgentService(store)
+    service = AgentService(store, AccessPolicy(allow_write=True))
     try:
         importer = Importer(store, w)
         code = b'create table stage as select id from raw_a; create view report as select id from stage;'
@@ -53,13 +54,26 @@ def test_relationship_impact_uses_historical_graph_and_pinned_migration(tmp_path
                 '--edge-source', ids['raw_a'], '--edge-target', ids['stage']]
         cli_result = CliRunner().invoke(app, args)
         assert cli_result.exit_code == 0 and json.loads(cli_result.output)['items'] == report['items']
-        mcp = asyncio.run(create_server(service).call_tool('compare_analysis_runs', {'workspace_id': w, **options}))
+        server = create_server(service)
+        mcp = asyncio.run(server.call_tool('compare_analysis_runs', {'workspace_id': w, **options}))
         assert not mcp.isError and mcp.structuredContent['items'] == report['items']
+        export = asyncio.run(server.call_tool('export_report', {'workspace_id': w, 'kind': 'relationship-impact',
+                                                              'format': 'json', 'selection': options}))
+        assert not export.isError, export
+        artifact_id = export.structuredContent['artifact_id']
+        body = service.call('artifact_read', w, artifact_id=artifact_id)
+        assert json.loads(base64.b64decode(body['data']))['items'] == report['items']
+        cli_export = CliRunner().invoke(app, ['--home', str(tmp_path), '--allow-write', '--json', 'export', 'report',
+                                             '-w', w, '--kind', 'relationship-impact', '--before', baseline, '--after', newer,
+                                             '--edge-source', ids['raw_a'], '--edge-target', ids['stage']])
+        assert cli_export.exit_code == 0 and json.loads(cli_export.output)['sha256'] == export.structuredContent['sha256']
         with pytest.raises(AgentError, match='added or removed'):
             service.call('runs_compare', w, **{**options, 'before': newer})
         AgentSettings(allow_source=False).save(store, w)
         with pytest.raises(AgentError, match='Source retrieval'):
             service.call('runs_compare', w, **options)
+        with pytest.raises(AgentError, match='Source retrieval'):
+            service.call('artifact_read', w, artifact_id=artifact_id)
     finally:
         service.close()
         store.close()

@@ -617,15 +617,19 @@ def source(ctx: typer.Context, workspace: Workspace, file_id: str = None, statem
 
 
 @source_app.command("search")
-def search_source(ctx: typer.Context, query: str, workspace: Workspace, include_matches: bool = False) -> None:
+def search_source(ctx: typer.Context, query: str, workspace: Workspace, include_matches: bool = False,
+                  file_id: str = '', content_hash: str = '') -> None:
     """Search imported source text for a literal query.
 
     Args:
         ctx: Typer command context.
         query: Search query or filter.
         workspace: Workspace targeted by the command.
-        include_matches: Whether to include matching excerpts."""
-    invoke(ctx, "search_code", workspace, query=query, include_matches=include_matches)
+        include_matches: Whether to include matching excerpts.
+        file_id: Optional exact file to search, returning matching lines.
+        content_hash: Optional retained version of the selected file."""
+    invoke(ctx, "search_code", workspace, query=query, include_matches=include_matches,
+           file_id=file_id, content_hash=content_hash)
 
 
 @app.command("issues")

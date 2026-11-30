@@ -188,15 +188,17 @@ def validate_lineage_evidence(store: Store, workspace: str) -> dict[str, Any]:
             'meaning': 'Stored evidence integrity only; no reparsing, repair or runtime correctness claim'}
 
 
-def code_matches(store: Store, workspace: str, query: str,
-                 limit: int = 1000) -> list[dict[str, Any]]:
-    """Find case-insensitive literal matches in non-CSV source lines.
+def code_matches(store: Store, workspace: str, query: str, limit: int = 1000, *,
+                 file_id: str = '', content_hash: str = '') -> list[dict[str, Any]]:
+    """Find case-insensitive matches across code files or one exact source version.
 
     Args:
         store: Workspace store containing imported source files.
         workspace: Workspace identifier whose sources to search.
         query: Literal text to search for.
         limit: Maximum number of matching lines to return.
+        file_id: Optional workspace file to search, including CSV.
+        content_hash: Optional retained version of that file.
 
     Returns:
         Matching source locations and their content hashes.
@@ -206,12 +208,22 @@ def code_matches(store: Store, workspace: str, query: str,
     """
     if not query or len(query) > 1024:
         raise AgentError('validation_failed', 'Literal code query requires 1–1024 characters')
+    if content_hash and not file_id:
+        raise AgentError('invalid_argument', 'Select a file_id when specifying a content hash')
+    if file_id:
+        if not store.rows('SELECT 1 FROM source_files WHERE workspace_id=? AND file_id=?', [workspace, file_id]):
+            raise AgentError('not_found', 'File does not exist in this workspace')
+        try:
+            sources = [store.file(file_id, content_hash or None)]
+        except ValueError:
+            raise AgentError('not_found', 'Source version is unavailable in this workspace') from None
+    else:
+        sources = (store.file(entry['file_id'], entry['content_hash']) for entry in store.files(workspace)
+                   if entry['extension'] != '.csv')
     rows = []
     term = query.casefold()
-    for source in store.files(workspace):
-        if source['extension'] == '.csv':
-            continue
-        for line, text in enumerate(store.file(source['file_id'], source['content_hash'])['raw_content'].splitlines(), 1):
+    for source in sources:
+        for line, text in enumerate(source['raw_content'].splitlines(), 1):
             if term in text.casefold():
                 rows.append({'file_id': source['file_id'], 'path': source['relative_path'], 'line': line, 'code': text,
                              'content_hash': source['content_hash']})
@@ -369,6 +381,16 @@ class ReportOperations:
         Raises:
             AgentError: If either run is not completed.
         """
+        first, second = self._compared_runs(w, before, after)
+        if edge_source or edge_target:
+            self._workspace(w, source=True)
+            impact = relationship_impact(self.store, w, first, second, edge_source, edge_target)
+            items = current_connections().sanitize(impact.pop('items'))
+            return self._page(w, opts, ['relationship_impact', before, after, edge_source, edge_target], items,
+                              before=before, after=after, **impact)
+        return {'before': before, 'after': after, 'comparison': compare_runs(first, second), 'complete': True}
+
+    def _compared_runs(self, w: str, before: str, after: str) -> tuple[dict, dict]:
         rows = self.store.rows("""SELECT run_id,status,snapshot FROM analysis_runs
                                 WHERE workspace_id=? AND run_id IN (?,?)""", [w, before, after])
         runs = {r['run_id']: r for r in rows}
@@ -377,13 +399,7 @@ class ReportOperations:
         first, second = runs[before], runs[after]
         if first['status'] != 'completed' or second['status'] != 'completed':
             raise AgentError('validation_failed', 'Compare completed analysis runs only')
-        if edge_source or edge_target:
-            self._workspace(w, source=True)
-            impact = relationship_impact(self.store, w, first, second, edge_source, edge_target)
-            items = current_connections().sanitize(impact.pop('items'))
-            return self._page(w, opts, ['relationship_impact', before, after, edge_source, edge_target], items,
-                              before=before, after=after, **impact)
-        return {'before': before, 'after': after, 'comparison': compare_runs(first, second), 'complete': True}
+        return first, second
 
     def _source_metadata(self, w: str, opts: QueryOptions, file_id: str) -> dict[str, Any]:
         """Return safe metadata for one source file, omitting previews in summary mode.
